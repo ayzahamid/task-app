@@ -1,0 +1,86 @@
+# Render reads this on first deploy and creates both the database and the
+# service. Nothing here has to be clicked together by hand afterwards except
+# the four secrets marked sync: false, which Render asks for and then keeps.
+#
+# One web service rather than two on purpose. Two would sit on two hostnames,
+# and a session cookie set on one is not sent to the other, so the socket
+# handshake would arrive signed out. See the Caddyfile.
+
+databases:
+  - name: taskapp-db
+    plan: free
+    databaseName: taskapp
+    user: taskapp
+
+services:
+  - type: web
+    name: taskapp
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: taskapp-db
+          property: connectionString
+
+      # Render generates one and keeps it. The settings refuse to start on the
+      # value that is checked into the repository, so this cannot be forgotten.
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+
+      - key: DJANGO_DEBUG
+        value: "false"
+
+      # Empty on purpose. One instance holds the socket groups and the sign in
+      # counters in memory, so there is no second process to share them with.
+      # Point this at a real Redis before running more than one.
+      - key: REDIS_URL
+        value: ""
+
+      # Caddy is the only thing that can reach Django here, so its forwarded
+      # headers are the ones worth believing.
+      - key: TRUSTED_PROXIES
+        value: 127.0.0.1/32
+      - key: BEHIND_TLS_PROXY
+        value: "true"
+
+      # Next reaches Django over loopback. Keeping that hop on plain HTTP also
+      # keeps Django's CSRF check off the referer path, which a server side
+      # fetch has no way to satisfy.
+      - key: API_ORIGIN
+        value: http://127.0.0.1:8000
+
+      # NEXT_PUBLIC_WS_URL is deliberately absent. Next bakes those in at build
+      # time, so setting one here would do nothing anyway; the image is built
+      # without it and the browser opens /ws on whatever origin served the page.
+      # Naming a host would point the socket somewhere the cookie is not.
+
+      # ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS and APP_BASE_URL all pick the host
+      # up from RENDER_EXTERNAL_HOSTNAME, which Render sets once it knows it.
+
+      - key: SEED_DEMO
+        value: "true"
+
+      # Brevo. Host and port are theirs and fixed; the login and the key are
+      # yours, so Render asks for them rather than storing them here.
+      - key: EMAIL_HOST
+        value: smtp-relay.brevo.com
+      # 2525 rather than 587. Hosts commonly block the usual outbound SMTP
+      # ports to keep spam off their address space, and a blocked port does not
+      # refuse the connection, it drops it: every send sits there until it times
+      # out. Brevo answers on 2525 as well, which is usually left open.
+      - key: EMAIL_PORT
+        value: "2525"
+      - key: EMAIL_USE_TLS
+        value: "true"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      # Has to be an address verified in Brevo, or every send is refused.
+      - key: DEFAULT_FROM_EMAIL
+        sync: false

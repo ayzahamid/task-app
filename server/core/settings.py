@@ -29,7 +29,21 @@ DEBUG = env_bool("DJANGO_DEBUG", False)
 # because the alternative is running and looking fine.
 if not DEBUG and SECRET_KEY == DEV_SECRET:
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY before running with DEBUG off.")
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+# Render names the host after the service is created, so it is not something
+# that can be written down here or in the blueprint. It is handed over at run
+# time instead, and the three settings that need it all read it from there.
+RENDER_HOST = env("RENDER_EXTERNAL_HOSTNAME")
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+
+# Caddy sits in front and speaks plain HTTP to us, so without this Django
+# decides every request is insecure and marks the session cookie accordingly.
+# Safe only because nothing but Caddy can reach the port it proxies to.
+if env_bool("BEHIND_TLS_PROXY"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # No admin, no staticfiles, no messages. The UI is Next and the API is Ninja,
 # so none of them have anything to serve.
@@ -93,34 +107,45 @@ DATABASES = {
     )
 }
 
+# Redis carries two things across processes: which sockets are watching a
+# workspace, and how many times an address has tried to sign in. Both only need
+# to travel when there is more than one process to travel between.
+#
+# Setting this empty says there is not. A single instance then keeps both in
+# memory, which is one less service to run and one less thing to be down. It is
+# also a ceiling: a second process would not see the first one's events, so
+# anything that scales out has to point this at a real Redis again.
 REDIS_URL = env("REDIS_URL", "redis://redis:6379/0")
 
-CHANNEL_LAYERS = {
-    "default": {
-        "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {
-            "hosts": [
-                {
-                    "address": REDIS_URL,
-                    # A waiting consumer holds a blocking read open for five
-                    # seconds at a time. redis 8 gives every socket a five
-                    # second read timeout by default, so the two land together
-                    # and an idle socket is dropped about a minute after it
-                    # opens. This has to be the longer of the pair.
-                    "socket_timeout": 30,
-                    "socket_keepalive": True,
-                }
-            ]
-        },
+if REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {
+                "hosts": [
+                    {
+                        "address": REDIS_URL,
+                        # A waiting consumer holds a blocking read open for five
+                        # seconds at a time. redis 8 gives every socket a five
+                        # second read timeout by default, so the two land
+                        # together and an idle socket is dropped about a minute
+                        # after it opens. This has to be the longer of the pair.
+                        "socket_timeout": 30,
+                        "socket_keepalive": True,
+                    }
+                ]
+            },
+        }
     }
-}
-
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": REDIS_URL,
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
     }
-}
+else:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 AUTH_USER_MODEL = "identity.User"
 
@@ -151,6 +176,8 @@ CSRF_COOKIE_NAME = "taskapp_csrf"
 CSRF_COOKIE_HTTPONLY = False
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:3000")
+if RENDER_HOST:
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
 
 # Whose X-Forwarded-For we believe. Only things we put in front of this: the
 # Next server here, and whatever terminates TLS in a deployment. From anywhere
@@ -173,8 +200,12 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", False)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Task app <hello@taskapp.test>")
 
-# Used to build links inside emails, where there is no request to ask.
-APP_BASE_URL = env("APP_BASE_URL", "http://localhost:3000").rstrip("/")
+# Used to build links inside emails, where there is no request to ask. A link
+# that opens the wrong host is worse than no email, so the deployed host wins
+# over the local default unless somebody names one explicitly.
+APP_BASE_URL = env(
+    "APP_BASE_URL", f"https://{RENDER_HOST}" if RENDER_HOST else "http://localhost:3000"
+).rstrip("/")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -1,0 +1,59 @@
+# One origin in front of two processes.
+#
+# This is not decoration. The browser opens the socket itself, so it has to be
+# able to send the session cookie it was given by the pages. A cookie set on
+# one host is not sent to another, and free subdomains sit under a public
+# suffix so they cannot share one either. Serving both from here is what makes
+# the handshake carry a session at all.
+
+{
+	admin off
+	# Render terminates TLS at its edge and speaks plain HTTP to us, so there is
+	# nothing here to get a certificate for.
+	auto_https off
+
+	servers {
+		# Without this Caddy treats an arriving X-Forwarded-For as something a
+		# stranger wrote and replaces it with the address it can see, which is
+		# Render's edge. Every caller would then land in one bucket and thirty
+		# failed sign ins would lock out the whole deployment.
+		#
+		# Render reaches this over its own network, so the hop in front is a
+		# private address. Trusting that, and only that, keeps the real caller
+		# at the front of the list where the throttle reads it.
+		trusted_proxies static private_ranges
+	}
+}
+
+(forwarded) {
+	# Proto is set rather than passed along: Render always serves this over
+	# https, and Caddy would otherwise report the plain http hop it can see and
+	# leave Django marking session cookies as insecure.
+	header_up X-Forwarded-Proto https
+}
+
+:{$PORT:10000} {
+	# Upgrades pass through untouched. Caddy handles this without being asked.
+	handle /ws/* {
+		reverse_proxy 127.0.0.1:8000 {
+			import forwarded
+		}
+	}
+
+	# Also puts the generated OpenAPI page at /api/docs on the deployed host.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			import forwarded
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	encode gzip
+	log {
+		output stdout
+		format console
+	}
+}

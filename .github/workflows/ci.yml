@@ -76,3 +76,26 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # The thing that actually gets deployed. Both suites can pass while the image
+  # fails to build, and the first place that would show up is a deploy.
+  image:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: taskapp:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # A Caddyfile that does not parse is a container that starts, serves
+      # nothing, and looks fine in the build log.
+      - name: Check the Caddy config
+        run: docker run --rm --entrypoint caddy taskapp:ci validate --config /etc/caddy/Caddyfile --adapter caddyfile

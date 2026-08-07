@@ -1,0 +1,25 @@
+.git/
+.github/
+
+# Never let a credentials file reach a build context, whatever .gitignore says.
+.env
+.env.local
+brevo.txt
+*.secret
+secrets/
+
+*.pdf
+README.md
+
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/.pytest_cache/
+**/.ruff_cache/
+
+**/node_modules/
+**/.next/
+**/*.tsbuildinfo
+
+postgres-data/
+redis-data/

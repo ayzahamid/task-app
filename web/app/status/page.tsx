@@ -4,6 +4,13 @@ import { read } from '@/lib/server-api';
 
 type HealthResponse = { ok: boolean; database: string; redis: string };
 
+/** A dependency reports its own absence, which is not the same as failing. */
+function dotFor(value: string | undefined): Health {
+  if (value === 'up') return 'up';
+  if (value === 'not configured') return 'absent';
+  return 'down';
+}
+
 function Row({ label, state, value }: { label: string; state: Health; value: string }) {
   return (
     <div className="flex h-row items-center justify-between border-b px-3">
@@ -38,14 +45,10 @@ export default async function StatusPage() {
           />
           <Row
             label="postgres"
-            state={health?.database === 'up' ? 'up' : 'down'}
+            state={dotFor(health?.database)}
             value={health?.database ?? 'unknown'}
           />
-          <Row
-            label="redis"
-            state={health?.redis === 'up' ? 'up' : 'down'}
-            value={health?.redis ?? 'unknown'}
-          />
+          <Row label="redis" state={dotFor(health?.redis)} value={health?.redis ?? 'unknown'} />
           <SocketProbe />
         </section>
       </div>
