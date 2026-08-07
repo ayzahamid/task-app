@@ -28,6 +28,16 @@ def on_commit(django_capture_on_commit_callbacks):
     return run
 
 
+@pytest.fixture(autouse=True)
+def channels_in_memory(settings):
+    """Broadcasts go to memory, so the suite does not need Redis running.
+
+    Autouse because a write publishes whether or not the test cares, and a
+    connection error from the layer would fail tests about something else.
+    """
+    settings.CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+
+
 @pytest.fixture
 def make_user(db):
     def build(email: str = "sam@example.test", password: str = PASSWORD) -> User:

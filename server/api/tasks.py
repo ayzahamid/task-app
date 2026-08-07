@@ -11,6 +11,7 @@ from domains.tasks.models import Task
 from domains.tasks.queries import task_by_key, tasks_across, tasks_in
 from domains.workspaces.models import Workspace
 from domains.workspaces.queries import workspaces_for
+from realtime.events import TASKS, publish
 from shared.errors import Invalid, NotFound
 
 router = Router()
@@ -150,6 +151,7 @@ def create_task(request, slug: str, key: str, payload: TaskIn):
         start_date=payload.start_date,
         due_date=payload.due_date,
     )
+    publish(workspace=workspace, scope=TASKS, actor=member, task_key=task.key)
     return Status(201, task)
 
 
@@ -161,8 +163,8 @@ def read_task(request, slug: str, key: str, task_key: str):
 
 @router.patch("/{slug}/workspaces/{key}/tasks/{task_key}", response=TaskOut)
 def patch_task(request, slug: str, key: str, task_key: str, payload: TaskPatch):
-    workspace, _ = current_workspace(request, slug, key)
-    return tasks.update(
+    workspace, member = current_workspace(request, slug, key)
+    task = tasks.update(
         task=find_task(workspace, task_key),
         title=payload.title,
         description=payload.description,
@@ -171,34 +173,42 @@ def patch_task(request, slug: str, key: str, task_key: str, payload: TaskPatch):
         due_date=payload.due_date,
         clear_dates=payload.clear_dates,
     )
+    publish(workspace=workspace, scope=TASKS, actor=member, task_key=task.key)
+    return task
 
 
 @router.post("/{slug}/workspaces/{key}/tasks/{task_key}/state", response=TaskOut)
 def move_task(request, slug: str, key: str, task_key: str, payload: StateIn):
-    workspace, _ = current_workspace(request, slug, key)
-    return tasks.move_to_state(
+    workspace, member = current_workspace(request, slug, key)
+    task = tasks.move_to_state(
         task=find_task(workspace, task_key),
         state=tasks.resolve_state(workspace, payload.state_id),
     )
+    publish(workspace=workspace, scope=TASKS, actor=member, task_key=task.key)
+    return task
 
 
 @router.post("/{slug}/workspaces/{key}/tasks/{task_key}/assignee", response=TaskOut)
 def assign_task(request, slug: str, key: str, task_key: str, payload: AssigneeIn):
     workspace, member = current_workspace(request, slug, key)
-    return tasks.assign(
+    task = tasks.assign(
         task=find_task(workspace, task_key),
         assignee=find_assignee(member, payload.assignee_id),
         actor=member,
     )
+    publish(workspace=workspace, scope=TASKS, actor=member, task_key=task.key)
+    return task
 
 
 @router.post("/{slug}/workspaces/{key}/tasks/{task_key}/parent", response=TaskOut)
 def reparent_task(request, slug: str, key: str, task_key: str, payload: ParentIn):
-    workspace, _ = current_workspace(request, slug, key)
-    return tasks.reparent(
+    workspace, member = current_workspace(request, slug, key)
+    task = tasks.reparent(
         task=find_task(workspace, task_key),
         parent=find_parent(workspace, payload.parent_key),
     )
+    publish(workspace=workspace, scope=TASKS, actor=member, task_key=task.key)
+    return task
 
 
 @router.delete("/{slug}/workspaces/{key}/tasks/{task_key}", response={200: dict})
@@ -208,8 +218,9 @@ def delete_task(request, slug: str, key: str, task_key: str, promote_children: b
     `promote_children=true` keeps them and moves them up a level. Otherwise the
     whole branch goes.
     """
-    workspace, _ = current_workspace(request, slug, key)
+    workspace, member = current_workspace(request, slug, key)
     removed = tasks.delete(
         task=find_task(workspace, task_key), promote_children=promote_children
     )
+    publish(workspace=workspace, scope=TASKS, actor=member)
     return {"removed": removed}

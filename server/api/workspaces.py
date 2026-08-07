@@ -16,6 +16,7 @@ from domains.workspaces.queries import (
     transitions_of,
     workspaces_for,
 )
+from realtime.events import WORKFLOW, publish
 from shared.errors import NotFound
 
 router = Router()
@@ -131,12 +132,14 @@ def read_workspace(request, slug: str, key: str):
 @router.patch("/{slug}/workspaces/{key}", response=WorkspaceOut)
 def patch_workspace(request, slug: str, key: str, payload: WorkspacePatch):
     workspace, member = current_workspace(request, slug, key)
-    return workspaces.update(
+    workspace = workspaces.update(
         actor=member,
         workspace=workspace,
         name=payload.name,
         description=payload.description,
     )
+    publish(workspace=workspace, scope=WORKFLOW, actor=member)
+    return workspace
 
 
 @router.delete("/{slug}/workspaces/{key}", response={204: None})
@@ -186,25 +189,29 @@ def add_state(request, slug: str, key: str, payload: StateIn):
         kind=payload.kind,
         color=payload.color,
     )
+    publish(workspace=workspace, scope=WORKFLOW, actor=member)
     return Status(201, state)
 
 
 @router.patch("/{slug}/workspaces/{key}/states/{state_id}", response=StateOut)
 def patch_state(request, slug: str, key: str, state_id: UUID, payload: StatePatch):
     workspace, member = current_workspace(request, slug, key)
-    return workspaces.update_state(
+    state = workspaces.update_state(
         actor=member,
         state=find_state(workspace, state_id),
         name=payload.name,
         kind=payload.kind,
         color=payload.color,
     )
+    publish(workspace=workspace, scope=WORKFLOW, actor=member)
+    return state
 
 
 @router.post("/{slug}/workspaces/{key}/states/order", response={204: None})
 def reorder_states(request, slug: str, key: str, payload: OrderIn):
     workspace, member = current_workspace(request, slug, key)
     workspaces.reorder_states(actor=member, workspace=workspace, ordered_ids=payload.state_ids)
+    publish(workspace=workspace, scope=WORKFLOW, actor=member)
     return Status(204, None)
 
 
@@ -212,6 +219,7 @@ def reorder_states(request, slug: str, key: str, payload: OrderIn):
 def remove_state(request, slug: str, key: str, state_id: UUID):
     workspace, member = current_workspace(request, slug, key)
     workspaces.remove_state(actor=member, state=find_state(workspace, state_id))
+    publish(workspace=workspace, scope=WORKFLOW, actor=member)
     return Status(204, None)
 
 
@@ -223,6 +231,7 @@ def allow_move(request, slug: str, key: str, payload: MoveIn):
         from_state=find_state(workspace, payload.from_state_id),
         to_state=find_state(workspace, payload.to_state_id),
     )
+    publish(workspace=workspace, scope=WORKFLOW, actor=member)
     return Status(201, transition)
 
 
@@ -238,4 +247,5 @@ def forbid_move(request, slug: str, key: str, transition_id: UUID):
     workspaces.forbid_move(
         actor=member, from_state=transition.from_state, to_state=transition.to_state
     )
+    publish(workspace=workspace, scope=WORKFLOW, actor=member)
     return Status(204, None)

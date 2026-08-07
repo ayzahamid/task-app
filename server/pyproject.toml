@@ -21,6 +21,9 @@ dev = [
     "pytest-asyncio>=0.25",
     "model-bakery>=1.20",
     "ruff>=0.9",
+    # Only for channels.testing, which imports it at the top of the package.
+    # The app itself runs on uvicorn.
+    "daphne>=4.1",
 ]
 
 [tool.setuptools]

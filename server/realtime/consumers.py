@@ -1,33 +1,70 @@
+from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from domains.identity.queries import membership_in
+from domains.workspaces.queries import visible_workspace
+from realtime.events import group_for
 
-class PingConsumer(AsyncJsonWebsocketConsumer):
-    """Round trips a message through Redis and back.
+# Close codes above 4000 are ours to define. The browser reads them to decide
+# whether reconnecting is worth trying.
+NOT_SIGNED_IN = 4401
+NOT_ALLOWED = 4403
 
-    Only here to prove the socket path works end to end. Workspace and task
-    consumers replace it once there is something to broadcast.
+
+class WorkspaceConsumer(AsyncJsonWebsocketConsumer):
+    """Watches one workspace on behalf of one person.
+
+    Access is checked at the handshake and the socket joins a group named after
+    the workspace, so nothing is ever sent to a connection that was not allowed
+    to open. What arrives afterwards is only a note that something changed.
     """
 
-    group = "ping"
+    group = None
 
     async def connect(self):
+        user = self.scope.get("user")
+        if user is None or not user.is_authenticated:
+            await self.close(code=NOT_SIGNED_IN)
+            return
+
+        route = self.scope["url_route"]["kwargs"]
+        workspace_id = await self.find(user, route["slug"], route["key"])
+        if workspace_id is None:
+            await self.close(code=NOT_ALLOWED)
+            return
+
+        self.group = group_for(workspace_id)
         await self.channel_layer.group_add(self.group, self.channel_name)
         await self.accept()
-        user = self.scope.get("user")
+        await self.send_json({"type": "ready"})
+
+    async def disconnect(self, code):
+        if self.group:
+            await self.channel_layer.group_discard(self.group, self.channel_name)
+
+    async def receive_json(self, content, **kwargs):
+        """Nothing a client sends means anything here.
+
+        The socket carries changes outward. Every write goes over HTTP, where it
+        is already validated, so accepting one here would be a second door into
+        the same room.
+        """
+
+    async def workspace_changed(self, event):
         await self.send_json(
             {
-                "type": "ready",
-                "authenticated": bool(user and user.is_authenticated),
+                "type": "changed",
+                "scope": event["scope"],
+                "task": event.get("task"),
+                "actor": event.get("actor"),
             }
         )
 
-    async def disconnect(self, code):
-        await self.channel_layer.group_discard(self.group, self.channel_name)
+    @database_sync_to_async
+    def find(self, user, slug: str, key: str):
+        member = membership_in(user, slug)
+        if member is None:
+            return None
 
-    async def receive_json(self, content, **kwargs):
-        await self.channel_layer.group_send(
-            self.group, {"type": "ping.echo", "payload": content}
-        )
-
-    async def ping_echo(self, event):
-        await self.send_json({"type": "echo", "payload": event["payload"]})
+        workspace = visible_workspace(member, key)
+        return workspace.pk if workspace else None

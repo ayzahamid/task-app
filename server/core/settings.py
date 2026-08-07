@@ -88,7 +88,20 @@ REDIS_URL = env("REDIS_URL", "redis://redis:6379/0")
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {"hosts": [REDIS_URL]},
+        "CONFIG": {
+            "hosts": [
+                {
+                    "address": REDIS_URL,
+                    # A waiting consumer holds a blocking read open for five
+                    # seconds at a time. redis 8 gives every socket a five
+                    # second read timeout by default, so the two land together
+                    # and an idle socket is dropped about a minute after it
+                    # opens. This has to be the longer of the pair.
+                    "socket_timeout": 30,
+                    "socket_keepalive": True,
+                }
+            ]
+        },
     }
 }
 

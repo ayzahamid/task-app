@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { LiveStatus } from '@/components/shell/live-status';
 import { PageHeader } from '@/components/shell/page-header';
 import { NewTaskButton } from '@/components/tasks/task-dialog';
 import { TaskTable } from '@/components/tasks/task-table';
@@ -49,6 +50,7 @@ export default async function WorkspacePage({
         meta={`${open} open of ${tasks.length}`}
         actions={
           <>
+            <LiveStatus slug={slug} workspace={workspace.key} viewerId={membership.id} />
             <Link
               href={`/${slug}/${workspace.key}/workflow`}
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
