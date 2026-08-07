@@ -2,15 +2,49 @@ from uuid import UUID
 
 from django.db.models import QuerySet
 
-from domains.workspaces.models import WorkflowState, WorkflowTransition, Workspace
+from domains.workspaces.models import (
+    WorkflowState,
+    WorkflowTransition,
+    Workspace,
+    WorkspaceAccess,
+)
 
 
 def workspaces_in(org) -> QuerySet[Workspace]:
+    """Every live workspace, regardless of who is asking."""
     return Workspace.objects.live().filter(org=org)
+
+
+def workspaces_for(member) -> QuerySet[Workspace]:
+    """The ones this person is allowed to see.
+
+    Everything, unless they are restricted, in which case only what has been
+    granted to them.
+    """
+    workspaces = workspaces_in(member.org)
+    if member.sees_every_workspace:
+        return workspaces
+
+    return workspaces.filter(grants__member=member)
 
 
 def workspace_by_key(org, key: str) -> Workspace | None:
     return Workspace.objects.live().filter(org=org, key=key.upper()).first()
+
+
+def visible_workspace(member, key: str) -> Workspace | None:
+    """A workspace this person may open, or nothing.
+
+    Returning nothing for one they simply cannot see means the API answers 404
+    rather than 403, so a restricted member cannot map what else exists.
+    """
+    return workspaces_for(member).filter(key=key.upper()).first()
+
+
+def granted_workspace_ids(member) -> list:
+    return list(
+        WorkspaceAccess.objects.filter(member=member).values_list("workspace_id", flat=True)
+    )
 
 
 def states_of(workspace) -> QuerySet[WorkflowState]:

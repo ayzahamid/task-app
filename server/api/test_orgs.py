@@ -148,3 +148,36 @@ def test_a_guest_is_below_a_member(owner, joiner):
 
     assert not guest.at_least(OrgRole.MEMBER)
     assert guest.at_least(OrgRole.GUEST)
+
+
+class TestOrganisationSettings:
+    def test_an_admin_can_rename_it(self, sign_in, owner):
+        response = send(sign_in(owner), "patch", "/api/orgs/acme", {"name": "Acme Group"})
+
+        assert response.status_code == 200
+        assert response.json()["name"] == "Acme Group"
+
+    def test_the_slug_does_not_move_with_the_name(self, sign_in, owner):
+        """URLs and every workspace under them are built on the slug."""
+        client = sign_in(owner)
+
+        renamed = send(client, "patch", "/api/orgs/acme", {"name": "Something Else"})
+
+        assert renamed.json()["slug"] == "acme"
+        assert client.get("/api/orgs/acme/members").status_code == 200
+
+    def test_a_member_cannot_rename_it(self, sign_in, joiner):
+        response = send(sign_in(joiner()), "patch", "/api/orgs/acme", {"name": "Mine Now"})
+
+        assert response.status_code == 403
+
+    def test_a_blank_name_is_refused(self, sign_in, owner):
+        response = send(sign_in(owner), "patch", "/api/orgs/acme", {"name": "   "})
+
+        assert response.status_code == 422
+        assert response.json()["field"] == "name"
+
+    def test_an_outsider_cannot_even_read_it(self, sign_in, owner, make_org):
+        outsider = make_org(email="grace@example.test", org_name="Other")
+
+        assert sign_in(outsider).get("/api/orgs/acme").status_code == 404

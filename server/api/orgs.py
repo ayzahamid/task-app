@@ -4,10 +4,12 @@ from uuid import UUID
 from ninja import Router, Schema, Status
 
 from api.access import current_member, require_role
-from api.schemas import MemberOut
+from api.schemas import MemberOut, OrgOut
 from domains.identity import operations as identity
 from domains.identity.models import OrgRole
 from domains.identity.queries import invite_by_id, invites_for, member_by_id, members_of
+from domains.workspaces.models import Workspace
+from domains.workspaces.queries import granted_workspace_ids
 from shared.errors import NotFound
 
 router = Router()
@@ -18,6 +20,7 @@ class InviteOut(Schema):
     code: str
     email: str
     role: str
+    restricted: bool
     max_uses: int
     use_count: int
     expires_at: datetime
@@ -30,10 +33,32 @@ class InviteIn(Schema):
     max_uses: int = 25
     expires_in_days: int = 7
     email: str = ""
+    restricted: bool = False
+    workspace_keys: list[str] = []
+
+
+class AccessIn(Schema):
+    restricted: bool
+    workspace_keys: list[str] = []
 
 
 class RoleIn(Schema):
     role: str
+
+
+class OrgPatch(Schema):
+    name: str
+
+
+@router.get("/{slug}", response=OrgOut)
+def read_org(request, slug: str):
+    return current_member(request, slug).org
+
+
+@router.patch("/{slug}", response=OrgOut)
+def patch_org(request, slug: str, payload: OrgPatch):
+    member = current_member(request, slug)
+    return identity.rename_organization(actor=member, name=payload.name)
 
 
 @router.get("/{slug}/members", response=list[MemberOut])
@@ -76,6 +101,8 @@ def create_invite(request, slug: str, payload: InviteIn):
         max_uses=payload.max_uses,
         expires_in_days=payload.expires_in_days,
         email=payload.email,
+        restricted=payload.restricted,
+        workspaces=named_workspaces(member.org, payload.workspace_keys),
     )
     return Status(201, invite)
 
@@ -87,3 +114,44 @@ def revoke_invite(request, slug: str, invite_id: UUID):
     if invite is None:
         raise NotFound("No such invite.")
     return identity.revoke_invite(actor=member, invite=invite)
+
+
+def named_workspaces(org, keys: list[str]) -> list[Workspace]:
+    if not keys:
+        return []
+
+    found = list(Workspace.objects.live().filter(org=org, key__in=[k.upper() for k in keys]))
+    if len(found) != len(set(k.upper() for k in keys)):
+        raise NotFound("One of those workspaces does not exist.")
+    return found
+
+
+@router.get("/{slug}/members/{member_id}/access", response=dict)
+def read_access(request, slug: str, member_id: UUID):
+    actor = current_member(request, slug)
+    target = member_by_id(actor.org, member_id)
+    if target is None:
+        raise NotFound("No such member.")
+
+    granted = granted_workspace_ids(target)
+    return {
+        "restricted": target.restricted,
+        "workspace_keys": list(
+            Workspace.objects.filter(id__in=granted).values_list("key", flat=True)
+        ),
+    }
+
+
+@router.put("/{slug}/members/{member_id}/access", response=MemberOut)
+def set_access(request, slug: str, member_id: UUID, payload: AccessIn):
+    actor = current_member(request, slug)
+    target = member_by_id(actor.org, member_id)
+    if target is None:
+        raise NotFound("No such member.")
+
+    return identity.set_workspace_access(
+        actor=actor,
+        member=target,
+        restricted=payload.restricted,
+        workspaces=named_workspaces(actor.org, payload.workspace_keys),
+    )

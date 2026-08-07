@@ -6,6 +6,8 @@ type Props = React.ComponentProps<typeof Input> & {
   name: string;
   error?: string;
   hint?: string;
+  /** Sits opposite the label, for things like a forgotten password link. */
+  action?: React.ReactNode;
 };
 
 /**
@@ -14,12 +16,15 @@ type Props = React.ComponentProps<typeof Input> & {
  * Every form in the app needs the same four pieces wired together the same
  * way, so they are assembled once here rather than at each call site.
  */
-export function TextField({ label, name, error, hint, ...props }: Props) {
+export function TextField({ label, name, error, hint, action, ...props }: Props) {
   const invalid = Boolean(error);
 
   return (
     <Field data-invalid={invalid}>
-      <FieldLabel htmlFor={name}>{label}</FieldLabel>
+      <span className="flex items-baseline justify-between gap-2">
+        <FieldLabel htmlFor={name}>{label}</FieldLabel>
+        {action}
+      </span>
       <Input id={name} name={name} aria-invalid={invalid} {...props} />
       {hint && !invalid ? <FieldDescription>{hint}</FieldDescription> : null}
       <FieldError>{error}</FieldError>

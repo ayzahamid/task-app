@@ -26,6 +26,15 @@ class JoinIn(Schema):
     code: str
 
 
+class ForgotIn(Schema):
+    email: str
+
+
+class ResetIn(Schema):
+    token: str
+    password: str
+
+
 def session_for(user) -> dict:
     return {"user": user, "memberships": list(memberships_for(user))}
 
@@ -64,6 +73,26 @@ def sign_out(request):
 @router.get("/me", response=SessionOut)
 def me(request):
     return session_for(request.user)
+
+
+@router.post("/forgot", auth=public, response={202: dict})
+def forgot_password(request, payload: ForgotIn):
+    """Always accepted, whether or not the address is registered.
+
+    Answering differently would let anybody use this form to find out who has
+    an account.
+    """
+    identity.request_password_reset(email=payload.email)
+    return Status(202, {"sent": True})
+
+
+@router.post("/reset", auth=public, response=SessionOut)
+def reset_password(request, payload: ResetIn):
+    user = identity.reset_password(token=payload.token, password=payload.password)
+    # Changing the password ends every other session, so signing them in here
+    # leaves them with exactly one, on the device they just used.
+    login(request, user)
+    return session_for(user)
 
 
 @router.post("/join", response={201: SessionOut})

@@ -3,6 +3,8 @@
 
 export type FormState = {
   error: string | null;
+  /** Set once a write has come back clean, so a dialog knows it may close. */
+  saved?: true;
   /** Set to the address when an action sent an email, so the UI can say so. */
   sent?: string;
   /** Set when the error belongs to one input rather than the form. */

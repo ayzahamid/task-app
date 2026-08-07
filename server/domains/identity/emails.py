@@ -40,3 +40,30 @@ def deliver_invite(invite) -> None:
         # The invite itself is already saved and the code still works, so this
         # is worth knowing about but not worth losing anything over.
         logger.exception("invite email failed org=%s to=%s", invite.org.slug, invite.email)
+
+
+def send_password_reset(user, token: str) -> None:
+    """Sent immediately rather than on commit.
+
+    Nothing else is happening in this transaction, and the person is sitting on
+    the page waiting for the email.
+    """
+    context = {
+        "name": user.display_name,
+        "reset_url": f"{settings.APP_BASE_URL}/reset?token={token}",
+        "valid_for": "one hour",
+    }
+
+    message = EmailMultiAlternatives(
+        subject="Reset your password",
+        body=render_to_string("identity/password_reset.txt", context),
+        to=[user.email],
+    )
+    message.attach_alternative(
+        render_to_string("identity/password_reset.html", context), "text/html"
+    )
+
+    try:
+        message.send()
+    except OSError:
+        logger.exception("password reset email failed to=%s", user.email)

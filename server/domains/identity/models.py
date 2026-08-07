@@ -136,6 +136,9 @@ class OrgMember(Record):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships"
     )
     role = models.CharField(max_length=16, choices=OrgRole.choices, default=OrgRole.MEMBER)
+    # False means this person sees every workspace, which is the normal case.
+    # True means they see only the ones granted to them, one row at a time.
+    restricted = models.BooleanField(default=False)
     deactivated_at = models.DateTimeField(null=True, blank=True)
 
     objects = OrgMemberQuerySet.as_manager()
@@ -160,6 +163,12 @@ class OrgMember(Record):
     def at_least(self, role: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[role]
 
+    @property
+    def sees_every_workspace(self) -> bool:
+        # An admin has to be able to run the place, so restricting one would be
+        # a contradiction. Only members and guests can be held to a list.
+        return not self.restricted or self.at_least(OrgRole.ADMIN)
+
 
 class InviteCodeQuerySet(models.QuerySet["InviteCode"]):
     def usable(self):
@@ -183,6 +192,13 @@ class InviteCode(Record):
     # Only that address can redeem it; a blank one is open to anybody with the
     # code.
     email = models.EmailField(blank=True)
+    # Whether whoever redeems this lands restricted, and to which workspaces.
+    # Held on the invite so the decision made at invite time survives until
+    # somebody actually joins.
+    restricted = models.BooleanField(default=False)
+    workspaces = models.ManyToManyField(
+        "workspaces.Workspace", blank=True, related_name="invites"
+    )
     max_uses = models.PositiveIntegerField(default=25)
     use_count = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
@@ -218,3 +234,35 @@ class InviteCode(Record):
     @property
     def is_usable(self) -> bool:
         return not (self.is_expired or self.is_exhausted or self.revoked_at)
+
+
+class PasswordResetToken(Record):
+    """One chance to set a new password.
+
+    Only the hash is stored. It expires, it works once, and using it burns
+    every other outstanding token for the same person.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reset_tokens"
+    )
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="idx_reset_user_recent"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Reset for {self.user_id}"
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_at <= timezone.now()
+
+    @property
+    def is_usable(self) -> bool:
+        return self.used_at is None and not self.is_expired

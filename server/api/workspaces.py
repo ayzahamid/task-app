@@ -11,7 +11,7 @@ from domains.workspaces.queries import (
     states_of,
     transition_by_id,
     transitions_of,
-    workspaces_in,
+    workspaces_for,
 )
 from shared.errors import NotFound
 
@@ -96,7 +96,7 @@ def find_state(workspace: Workspace, state_id: UUID) -> WorkflowState:
 @router.get("/{slug}/workspaces", response=list[WorkspaceOut])
 def list_workspaces(request, slug: str):
     member = current_member(request, slug)
-    return list(workspaces_in(member.org))
+    return list(workspaces_for(member))
 
 
 @router.post("/{slug}/workspaces", response={201: WorkspaceOut})

@@ -21,10 +21,7 @@ export function FormError({ state }: { state: FormState }) {
   if (!state.error || state.field) return null;
 
   return (
-    <p
-      role="alert"
-      className="rounded-md bg-destructive/10 px-3 py-2 text-destructive"
-    >
+    <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-destructive">
       {state.error}
     </p>
   );
@@ -45,7 +42,9 @@ export function AuthShell({ title, intro, footer, children }: ShellProps) {
         boxShadow: '0 1px 2px rgba(20, 26, 36, 0.04), 0 16px 40px -20px rgba(20, 26, 36, 0.18)',
       }}
     >
-      <p className="tabular text-xs tracking-[0.22em] text-muted-foreground uppercase">Task app</p>
+      <p className="tabular text-xs tracking-[0.22em] text-muted-foreground uppercase">
+        Task app
+      </p>
 
       <h1 className="mt-5 text-xl font-medium tracking-tight">{title}</h1>
       <p className="mt-1.5 mb-7 text-muted-foreground">{intro}</p>

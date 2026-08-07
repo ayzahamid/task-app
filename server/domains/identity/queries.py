@@ -19,12 +19,21 @@ def membership_in(user, slug: str) -> OrgMember | None:
 
 
 def members_of(org) -> QuerySet[OrgMember]:
-    return OrgMember.objects.active().filter(org=org).select_related("user")
+    return (
+        OrgMember.objects.active()
+        .filter(org=org)
+        .select_related("user")
+        .prefetch_related("workspace_grants__workspace")
+    )
 
 
 def member_by_id(org, member_id: UUID) -> OrgMember | None:
     return (
-        OrgMember.objects.active().filter(org=org, id=member_id).select_related("user").first()
+        OrgMember.objects.active()
+        .filter(org=org, id=member_id)
+        .select_related("user")
+        .prefetch_related("workspace_grants__workspace")
+        .first()
     )
 
 

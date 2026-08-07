@@ -160,3 +160,31 @@ class WorkflowTransition(Record):
 
     def __str__(self) -> str:
         return f"{self.from_state_id} to {self.to_state_id}"
+
+
+class WorkspaceAccess(Record):
+    """Which workspaces one person can see, when they cannot see all of them.
+
+    An organisation member reaches every workspace by default, because that is
+    what most teams want and a wall nobody asked for is just friction. Somebody
+    marked as restricted reaches only the workspaces listed here, which is what
+    makes it possible to bring in a contractor or a client without showing them
+    everything.
+    """
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="grants")
+    member = models.ForeignKey(
+        OrgMember, on_delete=models.CASCADE, related_name="workspace_grants"
+    )
+
+    class Meta:
+        ordering = ["workspace__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "member"], name="one_grant_per_workspace"
+            )
+        ]
+        indexes = [models.Index(fields=["member"], name="idx_grant_member")]
+
+    def __str__(self) -> str:
+        return f"{self.member_id} can see {self.workspace_id}"

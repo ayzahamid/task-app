@@ -122,7 +122,7 @@ async function primeCsrf(jar: Jar): Promise<{ token: string; cookie: string }> {
 /** A write from a server action. */
 export async function write<T>(
   path: string,
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body?: unknown,
 ): Promise<Result<T>> {
   const jar = await cookies();

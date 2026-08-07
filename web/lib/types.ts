@@ -23,7 +23,15 @@ export type Membership = {
 export type Member = {
   id: string;
   role: OrgRole;
+  restricted: boolean;
+  /** Only meaningful when restricted. Empty means every workspace. */
+  workspace_keys: string[];
   user: User;
+};
+
+export type MemberAccess = {
+  restricted: boolean;
+  workspace_keys: string[];
 };
 
 export type Session = {
@@ -36,6 +44,7 @@ export type Invite = {
   code: string;
   email: string;
   role: OrgRole;
+  restricted: boolean;
   max_uses: number;
   use_count: number;
   expires_at: string;
@@ -99,3 +108,5 @@ export type Task = {
   total_descendant_count: number;
   version: number;
 };
+
+export type MyTask = Task & { workspace_key: string };

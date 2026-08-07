@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
 
 import { signIn } from '@/app/(auth)/actions';
@@ -32,6 +33,14 @@ export function SignInForm() {
           autoComplete="current-password"
           required
           error={fieldError(state, 'password')}
+          action={
+            <Link
+              href="/forgot"
+              className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            >
+              Forgot it?
+            </Link>
+          }
         />
         <FormError state={state} />
         <Submit label="Sign in" />

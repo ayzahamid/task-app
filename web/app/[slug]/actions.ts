@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
-import { idle, type FormState } from '@/lib/form';
+import type { FormState } from '@/lib/form';
 import { write } from '@/lib/server-api';
 
 function field(form: FormData, name: string): string {
@@ -13,23 +13,30 @@ function field(form: FormData, name: string): string {
 async function run(
   slug: string,
   path: string,
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body?: unknown,
 ): Promise<FormState> {
   const result = await write(path, method, body);
   if (!result.ok) return { error: result.error.message };
 
-  revalidatePath(`/${slug}`);
-  return idle;
+  // 'layout' rather than the bare path. Without it only /acme itself is
+  // refreshed, and every page that actually shows this data lives underneath
+  // it, so the write would land and the screen would not move.
+  revalidatePath(`/${slug}`, 'layout');
+  return { error: null, saved: true };
 }
 
 export async function createInvite(_: FormState, form: FormData): Promise<FormState> {
   const slug = field(form, 'slug');
   const email = field(form, 'email').trim();
+  const restricted = field(form, 'restricted') === 'true';
 
   const state = await run(slug, `/orgs/${slug}/invites`, 'POST', {
     role: field(form, 'role') || 'member',
     email,
+    restricted,
+    // Only the ticked boxes come through, and only when limiting is on.
+    workspace_keys: restricted ? form.getAll('workspaces').map(String) : [],
   });
 
   // An address means it was emailed, which the form says out loud.
@@ -79,9 +86,14 @@ export async function moveTask(_: FormState, form: FormData): Promise<FormState>
   const slug = field(form, 'slug');
   const key = field(form, 'workspace');
 
-  return run(slug, `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}/state`, 'POST', {
-    state_id: field(form, 'state'),
-  });
+  return run(
+    slug,
+    `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}/state`,
+    'POST',
+    {
+      state_id: field(form, 'state'),
+    },
+  );
 }
 
 export async function assignTask(_: FormState, form: FormData): Promise<FormState> {
@@ -96,4 +108,127 @@ export async function assignTask(_: FormState, form: FormData): Promise<FormStat
     'POST',
     { assignee_id: member && member !== 'none' ? member : null },
   );
+}
+
+function optionalDate(form: FormData, name: string): string | null {
+  return field(form, name).trim() || null;
+}
+
+export async function saveTask(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  const key = field(form, 'workspace');
+  const task = field(form, 'task');
+  const base = `/orgs/${slug}/workspaces/${key}/tasks`;
+
+  const body = {
+    title: field(form, 'title'),
+    description: field(form, 'description'),
+    priority: Number(field(form, 'priority') || 2),
+    start_date: optionalDate(form, 'start_date'),
+    due_date: optionalDate(form, 'due_date'),
+  };
+
+  // One dialog does both jobs. A key in the form means it already exists.
+  if (task) {
+    const saved = await run(slug, `${base}/${task}`, 'PATCH', {
+      ...body,
+      clear_dates: !body.start_date && !body.due_date,
+    });
+    if (saved.error) return saved;
+
+    return run(slug, `${base}/${task}/assignee`, 'POST', {
+      assignee_id: assigneeOf(form),
+    });
+  }
+
+  return run(slug, base, 'POST', {
+    ...body,
+    parent_key: field(form, 'parent') || null,
+    assignee_id: assigneeOf(form),
+    state_id: field(form, 'state') || null,
+  });
+}
+
+function assigneeOf(form: FormData): string | null {
+  const member = field(form, 'member');
+  return member && member !== 'none' ? member : null;
+}
+
+export async function deleteTask(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  const key = field(form, 'workspace');
+  const promote = field(form, 'promote') === 'true';
+
+  return run(
+    slug,
+    `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}?promote_children=${promote}`,
+    'DELETE',
+  );
+}
+
+function workflowPath(form: FormData): string {
+  const slug = field(form, 'slug');
+  return `/orgs/${slug}/workspaces/${field(form, 'workspace')}`;
+}
+
+export async function addState(_: FormState, form: FormData): Promise<FormState> {
+  return run(field(form, 'slug'), `${workflowPath(form)}/states`, 'POST', {
+    name: field(form, 'name'),
+    kind: field(form, 'kind') || 'backlog',
+    color: field(form, 'color') || '#8b98a9',
+  });
+}
+
+export async function updateState(_: FormState, form: FormData): Promise<FormState> {
+  const body: Record<string, string> = {};
+  for (const name of ['name', 'kind', 'color']) {
+    const value = field(form, name);
+    if (value) body[name] = value;
+  }
+
+  return run(
+    field(form, 'slug'),
+    `${workflowPath(form)}/states/${field(form, 'state')}`,
+    'PATCH',
+    body,
+  );
+}
+
+export async function removeState(_: FormState, form: FormData): Promise<FormState> {
+  return run(
+    field(form, 'slug'),
+    `${workflowPath(form)}/states/${field(form, 'state')}`,
+    'DELETE',
+  );
+}
+
+export async function setMove(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  const base = workflowPath(form);
+  const existing = field(form, 'transition');
+
+  // A transition either exists or it does not, so the id decides the verb.
+  if (existing) {
+    return run(slug, `${base}/transitions/${existing}`, 'DELETE');
+  }
+
+  return run(slug, `${base}/transitions`, 'POST', {
+    from_state_id: field(form, 'from'),
+    to_state_id: field(form, 'to'),
+  });
+}
+
+export async function setAccess(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  const restricted = field(form, 'restricted') === 'true';
+
+  return run(slug, `/orgs/${slug}/members/${field(form, 'id')}/access`, 'PUT', {
+    restricted,
+    workspace_keys: restricted ? form.getAll('workspaces').map(String) : [],
+  });
+}
+
+export async function renameOrg(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  return run(slug, `/orgs/${slug}`, 'PATCH', { name: field(form, 'name') });
 }
