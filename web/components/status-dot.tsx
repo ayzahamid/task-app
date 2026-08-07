@@ -10,6 +10,8 @@ const tone: Record<Health, string> = {
 
 export function StatusDot({ state, className }: { state: Health; className?: string }) {
   return (
-    <span className={cn('inline-block size-1.5 shrink-0 rounded-full', tone[state], className)} />
+    <span
+      className={cn('inline-block size-1.5 shrink-0 rounded-full', tone[state], className)}
+    />
   );
 }

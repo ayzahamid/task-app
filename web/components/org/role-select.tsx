@@ -18,7 +18,11 @@ type Props = {
 
 export function RoleSelect({ name, value, options, onChange }: Props) {
   return (
-    <Select name={name} defaultValue={value} onValueChange={(next) => onChange?.(next as OrgRole)}>
+    <Select
+      name={name}
+      value={value}
+      onValueChange={(next) => onChange?.((next ?? value) as OrgRole)}
+    >
       <SelectTrigger size="sm" className="h-7 w-[104px] capitalize">
         <SelectValue />
       </SelectTrigger>

@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
-      <body>
+      {/* Browser extensions add attributes here before React loads. */}
+      <body suppressHydrationWarning>
         {children}
         <Toaster position="bottom-right" />
       </body>
