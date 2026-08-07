@@ -28,6 +28,15 @@ services:
       timeout: 3s
       retries: 20
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
   api:
     build:
       context: ./server
@@ -38,6 +47,9 @@ services:
     environment:
       DATABASE_URL: postgres://taskapp:taskapp@postgres:5432/taskapp
       REDIS_URL: redis://redis:6379/0
+      # Bind mounts on macOS do not deliver inotify events, so the reloader has
+      # to poll or it silently serves stale code.
+      WATCHFILES_FORCE_POLLING: "true"
     ports:
       - "8000:8000"
     volumes:
@@ -47,6 +59,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   web:
     build:

@@ -1,0 +1,8 @@
+{{ inviter }} has invited you to join {{ org_name }} as a {{ role }}.
+
+Your invite code is {{ code }}
+
+Open {{ join_url }} and the code will already be filled in. If you do not have
+an account yet, create one first and then enter the code.
+
+This invite expires on {{ expires_at|date:"j F Y" }}.

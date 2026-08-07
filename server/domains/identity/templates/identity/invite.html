@@ -1,0 +1,20 @@
+{% autoescape on %}
+<div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 1.6; color: #1a1a1a; max-width: 480px">
+  <p>{{ inviter }} has invited you to join <strong>{{ org_name }}</strong> as a {{ role }}.</p>
+
+  <p style="margin: 24px 0">
+    <span style="font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: 2px; background: #f4f4f4; border: 1px solid #e6e6e6; border-radius: 4px; padding: 10px 16px; display: inline-block">{{ code }}</span>
+  </p>
+
+  <p>
+    <a href="{{ join_url }}" style="background: #0f0f0f; color: #ffffff; text-decoration: none; border-radius: 4px; padding: 9px 14px; display: inline-block">Join {{ org_name }}</a>
+  </p>
+
+  <p style="color: #5c5c5c">
+    The link fills the code in for you. If you do not have an account yet,
+    create one first and then enter the code.
+  </p>
+
+  <p style="color: #5c5c5c">This invite expires on {{ expires_at|date:"j F Y" }}.</p>
+</div>
+{% endautoescape %}

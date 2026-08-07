@@ -1,57 +1,35 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
 
-/* Dark is the default. Light is opt in, so `light:` only fires under an
-   explicit data-theme rather than following the operating system. */
-@custom-variant light (&:is([data-theme='light'] *));
+@custom-variant dark (&:is(.dark *));
 
+/* One naming system, shadcn's, so every generated component works untouched.
+   Dark is what the app actually ships as: the root element carries `dark`, and
+   these light values are what a theme toggle would switch back to. */
 :root {
-  --canvas: #0a0a0a;
-  --surface: #101010;
-  --surface-raised: #161616;
-  --line: #242424;
-  --line-strong: #383838;
+  --background: #ffffff;
+  --foreground: #0f0f0f;
 
-  --text: #ededed;
-  --text-muted: #9b9b9b;
-  --text-faint: #6a6a6a;
+  --card: #fafafa;
+  --card-foreground: #0f0f0f;
+  --popover: #ffffff;
+  --popover-foreground: #0f0f0f;
 
-  --solid: #ededed;
-  --solid-text: #0a0a0a;
+  --primary: #0f0f0f;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #0f0f0f;
 
-  --focus: #3b9eff;
-  --danger: #f2555a;
+  --muted: #f4f4f4;
+  --muted-foreground: #5c5c5c;
+  --accent: #f0f0f0;
+  --accent-foreground: #0f0f0f;
 
-  /* One colour per workflow kind. Names match the values stored on the
-     workflow states so the mapping stays obvious. */
-  --state-backlog: #8b8b8b;
-  --state-active: #3b9eff;
-  --state-blocked: #f0a13a;
-  --state-done: #4fc47a;
-  --state-cancelled: #5c5c5c;
-
-  --p0: #f2555a;
-  --p1: #f0a13a;
-  --p2: #9b9b9b;
-  --p3: #6a6a6a;
-  --p4: #4a4a4a;
-}
-
-[data-theme='light'] {
-  --canvas: #ffffff;
-  --surface: #fafafa;
-  --surface-raised: #f4f4f4;
-  --line: #e6e6e6;
-  --line-strong: #cfcfcf;
-
-  --text: #0f0f0f;
-  --text-muted: #5c5c5c;
-  --text-faint: #8a8a8a;
-
-  --solid: #0f0f0f;
-  --solid-text: #ffffff;
-
-  --focus: #0068d6;
-  --danger: #d5343a;
+  --destructive: #d5343a;
+  --border: #e6e6e6;
+  --input: #e6e6e6;
+  --ring: #0068d6;
 
   --state-backlog: #767676;
   --state-active: #0068d6;
@@ -59,87 +37,151 @@
   --state-done: #1a8a45;
   --state-cancelled: #8a8a8a;
 
-  --p0: #d5343a;
-  --p1: #b56a00;
-  --p2: #767676;
-  --p3: #8a8a8a;
-  --p4: #a3a3a3;
+  --priority-0: #d5343a;
+  --priority-1: #b56a00;
+  --priority-2: #767676;
+  --priority-3: #8a8a8a;
+  --priority-4: #a3a3a3;
+
+  /* Sharp on purpose. Nothing in this app is rounder than 8px. */
+  --radius: 4px;
+}
+
+.dark {
+  --background: #0a0a0a;
+  --foreground: #ededed;
+
+  --card: #101010;
+  --card-foreground: #ededed;
+  --popover: #141414;
+  --popover-foreground: #ededed;
+
+  --primary: #ededed;
+  --primary-foreground: #0a0a0a;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #ededed;
+
+  --muted: #161616;
+  --muted-foreground: #9b9b9b;
+  --accent: #1c1c1c;
+  --accent-foreground: #ededed;
+
+  --destructive: #f2555a;
+  --border: #242424;
+  --input: #2b2b2b;
+  --ring: #3b9eff;
+
+  --state-backlog: #8b8b8b;
+  --state-active: #3b9eff;
+  --state-blocked: #f0a13a;
+  --state-done: #4fc47a;
+  --state-cancelled: #5c5c5c;
+
+  --priority-0: #f2555a;
+  --priority-1: #f0a13a;
+  --priority-2: #9b9b9b;
+  --priority-3: #6a6a6a;
+  --priority-4: #4a4a4a;
 }
 
 @theme inline {
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-raised: var(--surface-raised);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
-  --color-text: var(--text);
-  --color-muted: var(--text-muted);
-  --color-faint: var(--text-faint);
-
-  --color-solid: var(--solid);
-  --color-solid-text: var(--solid-text);
-
-  --color-focus: var(--focus);
-  --color-danger: var(--danger);
-
+  /* Workflow kinds and priorities belong to the domain, so they get names here
+     rather than being spelled out at every call site. */
   --color-backlog: var(--state-backlog);
   --color-active: var(--state-active);
   --color-blocked: var(--state-blocked);
   --color-done: var(--state-done);
   --color-cancelled: var(--state-cancelled);
 
+  --color-p0: var(--priority-0);
+  --color-p1: var(--priority-1);
+  --color-p2: var(--priority-2);
+  --color-p3: var(--priority-3);
+  --color-p4: var(--priority-4);
+
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 
-  /* Sharp on purpose. Nothing in this app is rounder than 6px. */
   --radius-sm: 3px;
   --radius-md: 4px;
   --radius-lg: 6px;
+  --radius-xl: 8px;
 
-  /* Row heights for the dense grid. */
+  /* The dense grid works off one row height. */
   --spacing-row: 34px;
   --spacing-rail: 48px;
 }
 
+/* Signing in happens before you are inside the product, so it is light and
+   cool rather than the near black the app itself runs in. Redefining the same
+   tokens means every shadcn component follows without knowing about it. */
+.auth-theme {
+  --background: #e9edf5;
+  --foreground: #141a24;
+
+  --card: #ffffff;
+  --card-foreground: #141a24;
+  --popover: #ffffff;
+  --popover-foreground: #141a24;
+
+  --primary: #141a24;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1f7;
+  --secondary-foreground: #141a24;
+
+  --muted: #f2f5fa;
+  --muted-foreground: #5c6982;
+  --accent: #f2f5fa;
+  --accent-foreground: #141a24;
+
+  --destructive: #cf3b41;
+  --border: #e3e8f1;
+  --input: #dde4ef;
+  --ring: #2f6df5;
+}
+
 @layer base {
   * {
-    border-color: var(--line);
+    @apply border-border outline-ring/50;
   }
 
   html {
-    color-scheme: dark;
     -webkit-text-size-adjust: 100%;
-  }
-
-  [data-theme='light'] {
-    color-scheme: light;
+    @apply font-sans;
   }
 
   body {
-    background: var(--canvas);
-    color: var(--text);
-    font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    @apply bg-background text-foreground;
   }
 
-  /* Numbers, ids and dates line up in columns, so they get tabular figures. */
+  /* Ids, counts and dates sit in columns, so they have to line up. */
   .tabular {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
-  }
-
-  ::selection {
-    background: var(--focus);
-    color: #fff;
-  }
-
-  :focus-visible {
-    outline: 1px solid var(--focus);
-    outline-offset: 1px;
   }
 
   ::-webkit-scrollbar {
@@ -148,8 +190,8 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--line-strong);
-    border: 3px solid var(--canvas);
+    background: var(--input);
+    border: 3px solid var(--background);
     border-radius: 6px;
   }
 }

@@ -23,7 +23,7 @@ def touch_redis() -> None:
     cache.get("health")
 
 
-@router.get("", url_name="health")
+@router.get("", url_name="health", auth=None)
 def health(request):
     parts = {"database": probe(touch_database), "redis": probe(touch_redis)}
     return {"ok": all(value == "up" for value in parts.values()), **parts}

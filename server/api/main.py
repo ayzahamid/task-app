@@ -1,9 +1,15 @@
 from ninja import NinjaAPI
 
+from api.auth import router as auth_router
 from api.health import router as health_router
+from api.orgs import router as orgs_router
+from api.security import django_auth
 from kernel.errors import DomainError
 
-api = NinjaAPI(title="Task app", version="0.1.0", docs_url="/docs")
+# Session cookies travel on their own, so every write also has to carry a CSRF
+# token. Endpoints that sign somebody in swap this for api.security.public,
+# which skips the session requirement but keeps the token check.
+api = NinjaAPI(title="Task app", version="0.1.0", docs_url="/docs", auth=django_auth)
 
 
 @api.exception_handler(DomainError)
@@ -12,3 +18,5 @@ def on_domain_error(request, exc: DomainError):
 
 
 api.add_router("/health", health_router, tags=["system"])
+api.add_router("/auth", auth_router, tags=["auth"])
+api.add_router("/orgs", orgs_router, tags=["orgs"])

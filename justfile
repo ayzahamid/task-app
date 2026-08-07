@@ -10,6 +10,7 @@ up:
     @echo ""
     @echo "  app    http://localhost:3000"
     @echo "  api    http://localhost:8000/api/docs"
+    @echo "  mail   http://localhost:8025"
     @echo ""
 
 down:

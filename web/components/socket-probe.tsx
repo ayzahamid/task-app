@@ -36,12 +36,12 @@ export function SocketProbe() {
   }, []);
 
   return (
-    <div className="flex items-center justify-between border-b border-line px-3 h-row">
+    <div className="flex h-row items-center justify-between border-b px-3 last:border-0">
       <span className="flex items-center gap-2">
         <StatusDot state={state} />
         websocket
       </span>
-      <span className="tabular text-muted">{detail}</span>
+      <span className="tabular text-muted-foreground">{detail}</span>
     </div>
   );
 }
