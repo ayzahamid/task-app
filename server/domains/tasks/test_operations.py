@@ -7,7 +7,7 @@ from domains.tasks import operations as tasks
 from domains.tasks.models import MAX_DEPTH, Task
 from domains.tasks.queries import children_of, subtree_of
 from domains.workspaces import operations as workspaces
-from domains.workspaces.queries import states_of
+from domains.workspaces.queries import initial_state, states_of
 from shared.errors import Conflict, Invalid
 
 pytestmark = pytest.mark.django_db
@@ -462,3 +462,40 @@ def test_children_are_only_one_level_down(make_task):
     make_task("Grandchild", parent=child)
 
     assert [task.title for task in children_of(parent)] == ["Child"]
+
+
+class TestCreatingInAParticularState:
+    """Creation places a task. It is not a move, so transitions do not apply."""
+
+    def test_a_task_can_start_anywhere_the_workflow_has_a_state(self, make_task, states):
+        task = make_task("Already finished", state=states["Done"])
+
+        assert task.state == states["Done"]
+        assert task.is_complete
+        assert task.completed_at is not None
+
+    def test_it_sidesteps_a_move_the_workflow_would_refuse(self, make_task, states):
+        """Backlog to Done is forbidden as a move, but a task may begin at Done."""
+        with pytest.raises(Conflict, match="does not allow"):
+            tasks.move_to_state(task=make_task("Ordinary"), state=states["Done"])
+
+        assert make_task("Straight to done", state=states["Done"]).is_complete
+
+    def test_no_state_still_means_the_starting_one(self, make_task, states):
+        assert make_task().state == states["Backlog"]
+
+    def test_a_state_from_another_workspace_is_refused(self, owner, make_task):
+        other = workspaces.create(actor=owner, name="Marketing", key="MKT")
+
+        with pytest.raises(Invalid) as caught:
+            make_task("Wrong workspace", state=initial_state(other))
+
+        assert caught.value.field == "state_id"
+
+    def test_the_parent_still_counts_it_correctly(self, make_task, states):
+        parent = make_task("Parent")
+        make_task("Born finished", parent=parent, state=states["Done"])
+        make_task("Born open", parent=parent)
+
+        assert reload(parent).total_descendant_count == 2
+        assert reload(parent).open_descendant_count == 1

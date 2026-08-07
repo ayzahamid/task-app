@@ -110,6 +110,7 @@ def create(
     description: str = "",
     parent: Task | None = None,
     assignee: OrgMember | None = None,
+    state: WorkflowState | None = None,
     priority: int = 2,
     start_date: date | None = None,
     due_date: date | None = None,
@@ -139,9 +140,15 @@ def create(
     check_fits_inside_parent(parent, due_date)
     check_assignee(workspace, assignee)
 
-    start = initial_state(workspace)
-    if start is None:
-        raise Conflict("This workspace has no starting state.")
+    # Creating in a particular state is not a move, so the transition rules do
+    # not apply. There is no state being left. Rules govern what a task may
+    # become, not where it may begin.
+    if state is None:
+        state = initial_state(workspace)
+        if state is None:
+            raise Conflict("This workspace has no starting state.")
+    elif state.workspace_id != workspace.pk:
+        raise Invalid("That state belongs to another workspace.", field="state_id")
 
     number = workflow.next_task_number(workspace)
     own = segment(number)
@@ -155,8 +162,9 @@ def create(
         parent=parent,
         path=f"{parent.path}.{own}" if parent else own,
         depth=(parent.depth + 1) if parent else 0,
-        state=start,
-        state_kind=start.kind,
+        state=state,
+        state_kind=state.kind,
+        completed_at=timezone.now() if state.kind in CLOSED_KINDS else None,
         priority=priority,
         start_date=start_date,
         due_date=due_date,

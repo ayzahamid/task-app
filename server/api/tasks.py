@@ -3,13 +3,14 @@ from uuid import UUID
 
 from ninja import Router, Schema, Status
 
-from api.access import current_workspace
+from api.access import current_member, current_workspace
 from api.schemas import MemberOut
 from domains.identity.queries import member_by_id
 from domains.tasks import operations as tasks
 from domains.tasks.models import Task
-from domains.tasks.queries import task_by_key, tasks_in
+from domains.tasks.queries import task_by_key, tasks_across, tasks_in
 from domains.workspaces.models import Workspace
+from domains.workspaces.queries import workspaces_for
 from shared.errors import Invalid, NotFound
 
 router = Router()
@@ -51,6 +52,7 @@ class TaskIn(Schema):
     title: str
     description: str = ""
     parent_key: str | None = None
+    state_id: UUID | None = None
     assignee_id: UUID | None = None
     priority: int = 2
     start_date: date | None = None
@@ -98,6 +100,34 @@ def find_assignee(member, assignee_id: UUID | None):
     return assignee
 
 
+class MyTaskOut(TaskOut):
+    """A task seen from outside its workspace, so it has to say which one."""
+
+    workspace_key: str
+
+    @staticmethod
+    def resolve_workspace_key(task) -> str:
+        return task.workspace.key
+
+
+@router.get("/{slug}/tasks", response=list[MyTaskOut])
+def list_my_tasks(request, slug: str, mine: bool = True, open_only: bool = True):
+    """Work from every workspace this person can see, newest deadline first.
+
+    Restricted members only ever get their own workspaces here, because the
+    query starts from what they are allowed to see rather than filtering after.
+    """
+    member = current_member(request, slug)
+    found = tasks_across(workspaces_for(member))
+
+    if mine:
+        found = found.filter(assignee=member)
+    if open_only:
+        found = found.exclude(state_kind__in=("done", "cancelled"))
+
+    return list(found)
+
+
 @router.get("/{slug}/workspaces/{key}/tasks", response=list[TaskOut])
 def list_tasks(request, slug: str, key: str):
     """Everything in the workspace, ordered by path so the tree reads top down."""
@@ -115,6 +145,7 @@ def create_task(request, slug: str, key: str, payload: TaskIn):
         description=payload.description,
         parent=find_parent(workspace, payload.parent_key),
         assignee=find_assignee(member, payload.assignee_id),
+        state=tasks.resolve_state(workspace, payload.state_id) if payload.state_id else None,
         priority=payload.priority,
         start_date=payload.start_date,
         due_date=payload.due_date,

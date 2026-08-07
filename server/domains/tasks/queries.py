@@ -36,3 +36,14 @@ def ancestors_of(task) -> QuerySet[Task]:
 
 def tasks_in_state(state) -> QuerySet[Task]:
     return Task.objects.alive().filter(state=state)
+
+
+def tasks_across(workspaces) -> QuerySet[Task]:
+    """Open work from several workspaces at once, for the cross workspace views."""
+    return (
+        Task.objects.alive()
+        .filter(workspace__in=workspaces)
+        .with_related()
+        .select_related("workspace")
+        .order_by("due_date", "priority", "path")
+    )
