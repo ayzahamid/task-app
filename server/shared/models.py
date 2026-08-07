@@ -1,6 +1,6 @@
 from django.db import models
 
-from kernel.ids import new_id
+from shared.ids import new_id
 
 
 class Record(models.Model):

@@ -32,16 +32,16 @@ To skip ahead to a populated one:
 just seed
 ```
 
-That loads Riverbank Studio with five people and two workspaces. Everybody
-signs in with `riverbank-demo-42`.
+That loads Acme with five people and two workspaces. Everybody
+signs in with `acme-demo-2026`.
 
 | | |
 |---|---|
-| `nadia@riverbank.test` | owner |
-| `felix@riverbank.test` | admin |
-| `ines@riverbank.test` | member |
-| `kwame@riverbank.test` | member |
-| `sofia@riverbank.test` | guest |
+| `ben@acme.test` | owner |
+| `kate@acme.test` | admin |
+| `sam@acme.test` | member |
+| `anna@acme.test` | member |
+| `joe@acme.test` | guest |
 
 Sign in as two of them in different browsers to see the roles differ. `just
 seed --reset` rebuilds it.

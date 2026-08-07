@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from domains.identity import ops
+from domains.identity import operations as identity
 from domains.identity.models import OrgRole
 
 pytestmark = pytest.mark.django_db
@@ -29,7 +29,7 @@ class TestMembers:
 
     def test_somebody_removed_is_left_out(self, sign_in, owner, joiner):
         member = joiner(email="grace@example.test")
-        ops.deactivate_member(actor=owner, member=member)
+        identity.deactivate_member(actor=owner, member=member)
 
         response = sign_in(owner).get("/api/orgs/acme/members")
 
@@ -84,7 +84,7 @@ class TestInvites:
 
     def test_an_invite_from_another_organisation_is_not_found(self, sign_in, owner, make_org):
         other = make_org(email="grace@example.test", org_name="Other")
-        theirs = ops.issue_invite(actor=other)
+        theirs = identity.issue_invite(actor=other)
 
         response = sign_in(owner).post(f"/api/orgs/acme/invites/{theirs.id}/revoke")
 

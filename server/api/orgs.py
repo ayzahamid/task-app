@@ -3,12 +3,12 @@ from uuid import UUID
 
 from ninja import Router, Schema, Status
 
-from api.deps import current_member, require_role
+from api.access import current_member, require_role
 from api.schemas import MemberOut
-from domains.identity import ops
+from domains.identity import operations as identity
 from domains.identity.models import OrgRole
 from domains.identity.queries import invite_by_id, invites_for, member_by_id, members_of
-from kernel.errors import NotFound
+from shared.errors import NotFound
 
 router = Router()
 
@@ -48,7 +48,7 @@ def set_role(request, slug: str, member_id: UUID, payload: RoleIn):
     target = member_by_id(actor.org, member_id)
     if target is None:
         raise NotFound("No such member.")
-    return ops.change_role(actor=actor, member=target, role=payload.role)
+    return identity.change_role(actor=actor, member=target, role=payload.role)
 
 
 @router.delete("/{slug}/members/{member_id}", response={204: None})
@@ -57,7 +57,7 @@ def remove_member(request, slug: str, member_id: UUID):
     target = member_by_id(actor.org, member_id)
     if target is None:
         raise NotFound("No such member.")
-    ops.deactivate_member(actor=actor, member=target)
+    identity.deactivate_member(actor=actor, member=target)
     return Status(204, None)
 
 
@@ -70,7 +70,7 @@ def list_invites(request, slug: str):
 @router.post("/{slug}/invites", response={201: InviteOut})
 def create_invite(request, slug: str, payload: InviteIn):
     member = current_member(request, slug)
-    invite = ops.issue_invite(
+    invite = identity.issue_invite(
         actor=member,
         role=payload.role,
         max_uses=payload.max_uses,
@@ -86,4 +86,4 @@ def revoke_invite(request, slug: str, invite_id: UUID):
     invite = invite_by_id(member.org, invite_id)
     if invite is None:
         raise NotFound("No such invite.")
-    return ops.revoke_invite(actor=member, invite=invite)
+    return identity.revoke_invite(actor=member, invite=invite)

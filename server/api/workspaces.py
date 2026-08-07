@@ -2,8 +2,8 @@ from uuid import UUID
 
 from ninja import Router, Schema, Status
 
-from api.deps import current_member
-from domains.workspaces import ops
+from api.access import current_member
+from domains.workspaces import operations as workspaces
 from domains.workspaces.models import WorkflowState, Workspace
 from domains.workspaces.queries import (
     archived_workspace_by_key,
@@ -14,7 +14,7 @@ from domains.workspaces.queries import (
     workspace_by_key,
     workspaces_in,
 )
-from kernel.errors import NotFound
+from shared.errors import NotFound
 
 router = Router()
 
@@ -111,7 +111,7 @@ def list_workspaces(request, slug: str):
 @router.post("/{slug}/workspaces", response={201: WorkspaceOut})
 def create_workspace(request, slug: str, payload: WorkspaceIn):
     member = current_member(request, slug)
-    workspace = ops.create_workspace(
+    workspace = workspaces.create(
         actor=member, name=payload.name, key=payload.key, description=payload.description
     )
     return Status(201, workspace)
@@ -126,7 +126,7 @@ def read_workspace(request, slug: str, key: str):
 @router.patch("/{slug}/workspaces/{key}", response=WorkspaceOut)
 def patch_workspace(request, slug: str, key: str, payload: WorkspacePatch):
     workspace, member = find_workspace(request, slug, key)
-    return ops.update_workspace(
+    return workspaces.update(
         actor=member,
         workspace=workspace,
         name=payload.name,
@@ -137,7 +137,7 @@ def patch_workspace(request, slug: str, key: str, payload: WorkspacePatch):
 @router.delete("/{slug}/workspaces/{key}", response={204: None})
 def archive_workspace(request, slug: str, key: str):
     workspace, member = find_workspace(request, slug, key)
-    ops.archive_workspace(actor=member, workspace=workspace)
+    workspaces.archive(actor=member, workspace=workspace)
     return Status(204, None)
 
 
@@ -145,7 +145,7 @@ def archive_workspace(request, slug: str, key: str):
 def restore_workspace(request, slug: str, key: str):
     member = current_member(request, slug)
     workspace = archived_workspace(member.org, key)
-    return ops.restore_workspace(actor=member, workspace=workspace)
+    return workspaces.restore(actor=member, workspace=workspace)
 
 
 @router.get("/{slug}/workspaces/{key}/workflow", response=WorkflowOut)
@@ -160,7 +160,7 @@ def read_workflow(request, slug: str, key: str):
 @router.post("/{slug}/workspaces/{key}/states", response={201: StateOut})
 def add_state(request, slug: str, key: str, payload: StateIn):
     workspace, member = find_workspace(request, slug, key)
-    state = ops.add_state(
+    state = workspaces.add_state(
         actor=member,
         workspace=workspace,
         name=payload.name,
@@ -173,7 +173,7 @@ def add_state(request, slug: str, key: str, payload: StateIn):
 @router.patch("/{slug}/workspaces/{key}/states/{state_id}", response=StateOut)
 def patch_state(request, slug: str, key: str, state_id: UUID, payload: StatePatch):
     workspace, member = find_workspace(request, slug, key)
-    return ops.update_state(
+    return workspaces.update_state(
         actor=member,
         state=find_state(workspace, state_id),
         name=payload.name,
@@ -185,21 +185,21 @@ def patch_state(request, slug: str, key: str, state_id: UUID, payload: StatePatc
 @router.post("/{slug}/workspaces/{key}/states/order", response={204: None})
 def reorder_states(request, slug: str, key: str, payload: OrderIn):
     workspace, member = find_workspace(request, slug, key)
-    ops.reorder_states(actor=member, workspace=workspace, ordered_ids=payload.state_ids)
+    workspaces.reorder_states(actor=member, workspace=workspace, ordered_ids=payload.state_ids)
     return Status(204, None)
 
 
 @router.delete("/{slug}/workspaces/{key}/states/{state_id}", response={204: None})
 def remove_state(request, slug: str, key: str, state_id: UUID):
     workspace, member = find_workspace(request, slug, key)
-    ops.remove_state(actor=member, state=find_state(workspace, state_id))
+    workspaces.remove_state(actor=member, state=find_state(workspace, state_id))
     return Status(204, None)
 
 
 @router.post("/{slug}/workspaces/{key}/transitions", response={201: TransitionOut})
 def allow_move(request, slug: str, key: str, payload: MoveIn):
     workspace, member = find_workspace(request, slug, key)
-    transition = ops.allow_move(
+    transition = workspaces.allow_move(
         actor=member,
         from_state=find_state(workspace, payload.from_state_id),
         to_state=find_state(workspace, payload.to_state_id),
@@ -216,7 +216,7 @@ def forbid_move(request, slug: str, key: str, transition_id: UUID):
     if transition is None:
         raise NotFound("No such transition.")
 
-    ops.forbid_move(
+    workspaces.forbid_move(
         actor=member, from_state=transition.from_state, to_state=transition.to_state
     )
     return Status(204, None)

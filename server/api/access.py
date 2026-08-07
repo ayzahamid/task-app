@@ -1,6 +1,6 @@
 from domains.identity.models import OrgMember
 from domains.identity.queries import membership_in
-from kernel.errors import NotAllowed, NotFound
+from shared.errors import NotAllowed, NotFound
 
 
 def current_member(request, slug: str) -> OrgMember:

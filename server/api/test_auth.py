@@ -5,7 +5,7 @@ from django.conf import settings
 from django.test import Client
 
 from conftest import PASSWORD
-from domains.identity import ops
+from domains.identity import operations as identity
 
 pytestmark = pytest.mark.django_db
 
@@ -104,7 +104,7 @@ class TestCsrf:
 
 class TestJoin:
     def test_a_code_puts_somebody_in_the_organisation(self, client, owner, make_user):
-        invite = ops.issue_invite(actor=owner)
+        invite = identity.issue_invite(actor=owner)
         client.force_login(make_user(email="grace@example.test"))
 
         response = post(client, "/api/auth/join", {"code": invite.code.lower()})

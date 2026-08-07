@@ -28,9 +28,10 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "channels",
-    "kernel",
+    "shared",
     "domains.identity",
     "domains.workspaces",
+    "domains.tasks",
     "realtime",
 ]
 

@@ -13,7 +13,7 @@ from domains.workspaces.models import (
     Workspace,
 )
 from domains.workspaces.queries import can_move, states_of
-from kernel.errors import Conflict, Invalid, NotAllowed
+from shared.errors import Conflict, Invalid, NotAllowed
 
 KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9]{1,4}$")
 
@@ -60,9 +60,7 @@ def free_key(org, wanted: str) -> str:
 
 
 @transaction.atomic
-def create_workspace(
-    *, actor: OrgMember, name: str, key: str = "", description: str = ""
-) -> Workspace:
+def create(*, actor: OrgMember, name: str, key: str = "", description: str = "") -> Workspace:
     """Make a workspace and give it a workflow to start from.
 
     A workspace with no states could not hold a task, so seeding is part of
@@ -130,7 +128,7 @@ def seed_workflow(workspace: Workspace) -> None:
 
 
 @transaction.atomic
-def update_workspace(
+def update(
     *,
     actor: OrgMember,
     workspace: Workspace,
@@ -158,7 +156,7 @@ def update_workspace(
 
 
 @transaction.atomic
-def archive_workspace(*, actor: OrgMember, workspace: Workspace) -> Workspace:
+def archive(*, actor: OrgMember, workspace: Workspace) -> Workspace:
     require_admin(actor, "archive a workspace")
 
     if workspace.archived_at is None:
@@ -168,7 +166,7 @@ def archive_workspace(*, actor: OrgMember, workspace: Workspace) -> Workspace:
 
 
 @transaction.atomic
-def restore_workspace(*, actor: OrgMember, workspace: Workspace) -> Workspace:
+def restore(*, actor: OrgMember, workspace: Workspace) -> Workspace:
     """Bring an archived workspace back.
 
     Archiving hides a workspace rather than destroying it, so there has to be a
@@ -186,11 +184,12 @@ def restore_workspace(*, actor: OrgMember, workspace: Workspace) -> Workspace:
     return workspace
 
 
-def next_task_key(workspace: Workspace) -> str:
+def next_task_number(workspace: Workspace) -> int:
     """Take the next number for this workspace.
 
     One statement, so two tasks created at the same moment cannot be handed the
-    same number and nothing has to hold a lock while it thinks.
+    same number and nothing has to hold a lock while it thinks. The number is
+    returned raw because the key and the tree path are both built from it.
     """
     table = Workspace._meta.db_table
     with connection.cursor() as cursor:
@@ -199,8 +198,10 @@ def next_task_key(workspace: Workspace) -> str:
             "WHERE id = %s RETURNING task_counter",
             [str(workspace.pk)],
         )
-        number = cursor.fetchone()[0]
+        return cursor.fetchone()[0]
 
+
+def task_key(workspace: Workspace, number: int) -> str:
     return f"{workspace.key}-{number}"
 
 
@@ -295,8 +296,9 @@ def reorder_states(*, actor: OrgMember, workspace: Workspace, ordered_ids: list)
 def remove_state(*, actor: OrgMember, state: WorkflowState) -> None:
     """Delete a state, provided nothing depends on it.
 
-    Once tasks exist this also has to refuse while any of them sit here. The
-    foreign key from task to state is PROTECT for that reason.
+    The foreign key from task to state is PROTECT, so the database would refuse
+    this anyway. Counting first turns that into a sentence that says how many
+    tasks are in the way.
     """
     require_admin(actor, "change the workflow")
 
@@ -304,6 +306,17 @@ def remove_state(*, actor: OrgMember, state: WorkflowState) -> None:
         raise Conflict("The state new tasks start in cannot be deleted.")
     if states_of(state.workspace).count() <= 2:
         raise Conflict("A workflow needs at least two states.")
+
+    # Imported here because work depends on workspaces, and importing it at
+    # module level would make that circular.
+    from domains.tasks.queries import tasks_in_state
+
+    sitting_here = tasks_in_state(state).count()
+    if sitting_here:
+        raise Conflict(
+            f"{sitting_here} {'task is' if sitting_here == 1 else 'tasks are'} in "
+            f"{state.name}. Move them somewhere else first."
+        )
 
     state.delete()
 

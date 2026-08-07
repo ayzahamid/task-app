@@ -26,7 +26,7 @@ def test_avatar_colour_is_stable_for_the_same_address():
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("display_name", "expected"),
-    [("Nadia Osei", "NO"), ("Kwame", "KW"), ("", "SA")],
+    [("Kate Ellis", "KE"), ("Ben", "BE"), ("", "SA")],
 )
 def test_initials(display_name, expected):
     user = User(email="sam@example.test", display_name=display_name)

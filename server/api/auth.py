@@ -4,7 +4,7 @@ from ninja import Router, Schema, Status
 
 from api.schemas import SessionOut
 from api.security import public
-from domains.identity import ops
+from domains.identity import operations as identity
 from domains.identity.queries import memberships_for
 
 router = Router()
@@ -38,7 +38,7 @@ def csrf(request):
 
 @router.post("/register", auth=public, response={201: SessionOut})
 def register(request, payload: RegisterIn):
-    member = ops.register(
+    member = identity.register(
         email=payload.email,
         password=payload.password,
         display_name=payload.display_name,
@@ -50,7 +50,7 @@ def register(request, payload: RegisterIn):
 
 @router.post("/login", auth=public, response=SessionOut)
 def sign_in(request, payload: LoginIn):
-    user = ops.sign_in(email=payload.email, password=payload.password)
+    user = identity.sign_in(email=payload.email, password=payload.password)
     login(request, user)
     return session_for(user)
 
@@ -68,5 +68,5 @@ def me(request):
 
 @router.post("/join", response={201: SessionOut})
 def join(request, payload: JoinIn):
-    ops.redeem_invite(user=request.user, raw_code=payload.code)
+    identity.redeem_invite(user=request.user, raw_code=payload.code)
     return Status(201, session_for(request.user))

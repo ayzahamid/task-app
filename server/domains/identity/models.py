@@ -6,7 +6,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from kernel.models import Record
+from shared.models import Record
 
 # Assigned once at sign up and stored, so a person keeps the same colour even
 # if they change their email later.

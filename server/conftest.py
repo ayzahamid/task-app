@@ -2,8 +2,11 @@ from contextlib import contextmanager
 
 import pytest
 
-from domains.identity import ops
+from domains.identity import operations as identity
 from domains.identity.models import OrgMember, User
+from domains.tasks import operations as tasks
+from domains.workspaces import operations as workspaces
+from domains.workspaces.queries import states_of
 
 PASSWORD = "correct-horse-9"
 
@@ -38,7 +41,7 @@ def make_org(db):
     """Registers somebody and returns their ownership of a new organisation."""
 
     def build(email: str = "ada@example.test", org_name: str = "Acme") -> OrgMember:
-        return ops.register(
+        return identity.register(
             email=email, password=PASSWORD, display_name="Ada Lovelace", org_name=org_name
         )
 
@@ -56,8 +59,8 @@ def joiner(make_user, owner):
 
     def build(email: str = "grace@example.test", role: str = "member") -> OrgMember:
         user = make_user(email=email)
-        invite = ops.issue_invite(actor=owner, role=role)
-        return ops.redeem_invite(user=user, raw_code=invite.code)
+        invite = identity.issue_invite(actor=owner, role=role)
+        return identity.redeem_invite(user=user, raw_code=invite.code)
 
     return build
 
@@ -67,5 +70,35 @@ def sign_in(client):
     def go(member: OrgMember):
         client.force_login(member.user)
         return client
+
+    return go
+
+
+@pytest.fixture
+def workspace(owner):
+    return workspaces.create(actor=owner, name="Engineering", key="ENG")
+
+
+@pytest.fixture
+def states(workspace) -> dict:
+    return {state.name: state for state in states_of(workspace)}
+
+
+@pytest.fixture
+def make_task(owner, workspace):
+    def build(title: str = "Ship the thing", **fields):
+        return tasks.create(actor=owner, workspace=workspace, title=title, **fields)
+
+    return build
+
+
+@pytest.fixture
+def move(states):
+    """Walks a task to a state through legal moves, so setup stays short."""
+
+    def go(task, name: str):
+        if name in {"Done", "Blocked"} and task.state.name != "In progress":
+            task = tasks.move_to_state(task=task, state=states["In progress"])
+        return tasks.move_to_state(task=task, state=states[name])
 
     return go

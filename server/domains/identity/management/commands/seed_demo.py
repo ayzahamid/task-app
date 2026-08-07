@@ -1,25 +1,25 @@
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from domains.identity import ops as identity
+from domains.identity import operations as identity
 from domains.identity.models import Organization, OrgMember, OrgRole, User
-from domains.workspaces import ops as workspaces
+from domains.workspaces import operations as workspaces
 
-PASSWORD = "riverbank-demo-42"
-ORG_NAME = "Riverbank Studio"
+PASSWORD = "acme-demo-2026"
+ORG_NAME = "Acme"
 
 # The owner first, then everybody who gets invited in behind them.
 PEOPLE = [
-    ("nadia@riverbank.test", "Nadia Osei", OrgRole.OWNER),
-    ("felix@riverbank.test", "Felix Vance", OrgRole.ADMIN),
-    ("ines@riverbank.test", "Ines Duarte", OrgRole.MEMBER),
-    ("kwame@riverbank.test", "Kwame Boateng", OrgRole.MEMBER),
-    ("sofia@riverbank.test", "Sofia Ricci", OrgRole.GUEST),
+    ("ben@acme.test", "Ben Carter", OrgRole.OWNER),
+    ("kate@acme.test", "Kate Ellis", OrgRole.ADMIN),
+    ("sam@acme.test", "Sam Hughes", OrgRole.MEMBER),
+    ("anna@acme.test", "Anna Reid", OrgRole.MEMBER),
+    ("joe@acme.test", "Joe Marsh", OrgRole.GUEST),
 ]
 
 WORKSPACES = [
     ("Engineering", "ENG", "Everything we build and ship"),
-    ("Editorial", "EDT", "Words, artwork and everything published"),
+    ("Marketing", "MKT", "The site, the emails and the launch"),
 ]
 
 
@@ -57,9 +57,7 @@ class Command(BaseCommand):
                 identity.change_role(actor=owner, member=member, role=role)
 
         for name, key, description in WORKSPACES:
-            workspaces.create_workspace(
-                actor=owner, name=name, key=key, description=description
-            )
+            workspaces.create(actor=owner, name=name, key=key, description=description)
 
         self.report(owner.org)
 

@@ -5,9 +5,9 @@ from django.core import mail
 from django.db import transaction
 from django.test import override_settings
 
-from domains.identity import ops
+from domains.identity import operations as identity
 from domains.identity.models import InviteCode
-from kernel.errors import Conflict, Invalid, NotAllowed
+from shared.errors import Conflict, Invalid, NotAllowed
 
 pytestmark = pytest.mark.django_db
 
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 class TestEmailedInvite:
     def test_the_message_carries_the_code_that_was_created(self, on_commit, owner):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+            invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
         assert len(mail.outbox) == 1
         sent = mail.outbox[0]
@@ -25,36 +25,36 @@ class TestEmailedInvite:
 
     def test_the_link_prefills_the_code(self, on_commit, owner):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+            invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
         assert f"/join?code={invite.code}" in mail.outbox[0].body
 
     def test_an_html_part_goes_out_alongside_the_text(self, on_commit, owner):
         with on_commit():
-            ops.issue_invite(actor=owner, email="grace@example.test")
+            identity.issue_invite(actor=owner, email="grace@example.test")
 
         assert [kind for _, kind in mail.outbox[0].alternatives] == ["text/html"]
 
     def test_an_addressed_invite_is_for_one_person_only(self, on_commit, owner):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="grace@example.test", max_uses=25)
+            invite = identity.issue_invite(actor=owner, email="grace@example.test", max_uses=25)
 
         assert invite.max_uses == 1
         assert invite.email == "grace@example.test"
 
     def test_the_address_is_normalised(self, on_commit, owner):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="  GRACE@Example.TEST ")
+            invite = identity.issue_invite(actor=owner, email="  GRACE@Example.TEST ")
 
         assert invite.email == "grace@example.test"
         assert mail.outbox[0].to == ["grace@example.test"]
 
     def test_the_emailed_code_still_works_like_any_other(self, on_commit, owner, make_user):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+            invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
         grace = make_user(email="grace@example.test")
-        member = ops.redeem_invite(user=grace, raw_code=invite.code)
+        member = identity.redeem_invite(user=grace, raw_code=invite.code)
 
         assert member.org == owner.org
 
@@ -62,7 +62,7 @@ class TestEmailedInvite:
 class TestNothingIsSent:
     def test_when_the_invite_is_shareable_rather_than_addressed(self, on_commit, owner):
         with on_commit():
-            invite = ops.issue_invite(actor=owner)
+            invite = identity.issue_invite(actor=owner)
 
         assert mail.outbox == []
         assert invite.email == ""
@@ -70,7 +70,7 @@ class TestNothingIsSent:
 
     def test_when_the_address_is_not_an_address(self, on_commit, owner):
         with on_commit(), pytest.raises(Invalid) as caught:
-            ops.issue_invite(actor=owner, email="not-an-address")
+            identity.issue_invite(actor=owner, email="not-an-address")
 
         assert caught.value.field == "email"
         assert not InviteCode.objects.exists()
@@ -80,7 +80,7 @@ class TestNothingIsSent:
         joiner(email="grace@example.test")
 
         with on_commit(), pytest.raises(Conflict) as caught:
-            ops.issue_invite(actor=owner, email="grace@example.test")
+            identity.issue_invite(actor=owner, email="grace@example.test")
 
         assert caught.value.field == "email"
         assert mail.outbox == []
@@ -89,7 +89,7 @@ class TestNothingIsSent:
         member = joiner()
 
         with on_commit(), pytest.raises(NotAllowed):
-            ops.issue_invite(actor=member, email="alan@example.test")
+            identity.issue_invite(actor=member, email="alan@example.test")
 
         assert mail.outbox == []
 
@@ -97,7 +97,7 @@ class TestNothingIsSent:
         """The send is queued on commit, so a rollback has to take it along."""
         with on_commit():
             with pytest.raises(RuntimeError), transaction.atomic():
-                ops.issue_invite(actor=owner, email="grace@example.test")
+                identity.issue_invite(actor=owner, email="grace@example.test")
                 raise RuntimeError("something later in the request failed")
 
         assert mail.outbox == []
@@ -106,10 +106,10 @@ class TestNothingIsSent:
 
 def test_somebody_who_left_can_be_invited_back(on_commit, owner, joiner):
     member = joiner(email="grace@example.test")
-    ops.deactivate_member(actor=owner, member=member)
+    identity.deactivate_member(actor=owner, member=member)
 
     with on_commit():
-        invite = ops.issue_invite(actor=owner, email="grace@example.test")
+        invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
     assert invite.email == "grace@example.test"
     assert len(mail.outbox) == 1
@@ -118,7 +118,7 @@ def test_somebody_who_left_can_be_invited_back(on_commit, owner, joiner):
 @override_settings(APP_BASE_URL="https://tasks.example.com")
 def test_the_link_uses_the_configured_base_url(on_commit, owner):
     with on_commit():
-        invite = ops.issue_invite(actor=owner, email="grace@example.test")
+        invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
     assert f"https://tasks.example.com/join?code={invite.code}" in mail.outbox[0].body
 
@@ -138,27 +138,27 @@ def test_the_api_reports_the_address_and_the_single_use_back(sign_in, owner):
 class TestAnAddressedInviteBelongsToThatPerson:
     def test_somebody_else_cannot_redeem_it(self, on_commit, owner, make_user):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+            invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
         mallory = make_user(email="mallory@example.test")
 
         with pytest.raises(Conflict, match="different email address"):
-            ops.redeem_invite(user=mallory, raw_code=invite.code)
+            identity.redeem_invite(user=mallory, raw_code=invite.code)
 
     def test_the_person_it_was_sent_to_can(self, on_commit, owner, make_user):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+            invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
-        member = ops.redeem_invite(
+        member = identity.redeem_invite(
             user=make_user(email="grace@example.test"), raw_code=invite.code
         )
 
         assert member.org == owner.org
 
     def test_a_shareable_code_stays_open_to_anybody(self, owner, make_user):
-        invite = ops.issue_invite(actor=owner)
+        invite = identity.issue_invite(actor=owner)
 
-        member = ops.redeem_invite(
+        member = identity.redeem_invite(
             user=make_user(email="anyone@example.test"), raw_code=invite.code
         )
 
@@ -166,12 +166,12 @@ class TestAnAddressedInviteBelongsToThatPerson:
 
     def test_a_failed_attempt_does_not_burn_a_use(self, on_commit, owner, make_user):
         with on_commit():
-            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+            invite = identity.issue_invite(actor=owner, email="grace@example.test")
 
         mallory = make_user(email="mallory@example.test")
 
         with pytest.raises(Conflict):
-            ops.redeem_invite(user=mallory, raw_code=invite.code)
+            identity.redeem_invite(user=mallory, raw_code=invite.code)
 
         invite.refresh_from_db()
         assert invite.use_count == 0

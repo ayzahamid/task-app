@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from domains.workspaces import ops
+from domains.workspaces import operations as workspaces
 from domains.workspaces.queries import initial_state, states_of
 
 pytestmark = pytest.mark.django_db
@@ -17,7 +17,7 @@ def send(client, method, path, payload=None):
 
 @pytest.fixture
 def workspace(owner):
-    return ops.create_workspace(actor=owner, name="Engineering", key="ENG")
+    return workspaces.create(actor=owner, name="Engineering", key="ENG")
 
 
 class TestWorkspaces:
@@ -126,7 +126,7 @@ class TestWorkflow:
         assert response.status_code == 409
 
     def test_a_state_from_another_workspace_is_not_found(self, sign_in, owner, workspace):
-        other = ops.create_workspace(actor=owner, name="Content", key="CON")
+        other = workspaces.create(actor=owner, name="Content", key="CON")
         theirs = initial_state(other)
 
         response = sign_in(owner).delete(f"/api/orgs/acme/workspaces/ENG/states/{theirs.id}")

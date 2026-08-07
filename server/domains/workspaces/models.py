@@ -2,7 +2,7 @@ from django.db import models
 from django.db.models import Q
 
 from domains.identity.models import Organization, OrgMember
-from kernel.models import Record
+from shared.models import Record
 
 
 class StateKind(models.TextChoices):

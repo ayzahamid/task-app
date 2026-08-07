@@ -5,7 +5,7 @@ from api.health import router as health_router
 from api.orgs import router as orgs_router
 from api.security import django_auth
 from api.workspaces import router as workspaces_router
-from kernel.errors import DomainError
+from shared.errors import DomainError
 
 # Session cookies travel on their own, so every write also has to carry a CSRF
 # token. Endpoints that sign somebody in swap this for api.security.public,

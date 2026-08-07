@@ -8,8 +8,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
-from domains.identity.codes import make_code, normalise_code
 from domains.identity.emails import send_invite
+from domains.identity.invite_codes import make_code, normalise_code
 from domains.identity.models import (
     INVITABLE_ROLES,
     InviteCode,
@@ -18,7 +18,7 @@ from domains.identity.models import (
     OrgRole,
     User,
 )
-from kernel.errors import Conflict, Invalid, NotAllowed, NotFound
+from shared.errors import Conflict, Invalid, NotAllowed, NotFound
 
 MAX_INVITE_DAYS = 30
 CODE_ATTEMPTS = 5
