@@ -58,3 +58,24 @@ export function dueLabel(
 
   return { text: shortDate(due), late: false };
 }
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * How long ago something happened, measured against a moment the server chose.
+ *
+ * The reference is passed in for the same reason dates are handled as strings.
+ * Reading the browser clock here would give a different answer than the server
+ * gave a moment earlier, and React would call that a hydration error.
+ */
+export function timeAgo(iso: string, now: string): string {
+  const gap = Date.parse(now) - Date.parse(iso);
+
+  if (gap < MINUTE) return 'just now';
+  if (gap < HOUR) return `${Math.floor(gap / MINUTE)}m ago`;
+  if (gap < DAY) return `${Math.floor(gap / HOUR)}h ago`;
+  if (gap < 7 * DAY) return `${Math.floor(gap / DAY)}d ago`;
+  return shortDate(iso.slice(0, 10));
+}

@@ -166,6 +166,28 @@ export async function deleteTask(_: FormState, form: FormData): Promise<FormStat
   );
 }
 
+function commentPath(form: FormData): string {
+  const slug = field(form, 'slug');
+  const key = field(form, 'workspace');
+  return `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}/comments`;
+}
+
+export async function postComment(_: FormState, form: FormData): Promise<FormState> {
+  return run(field(form, 'slug'), commentPath(form), 'POST', {
+    body: field(form, 'body'),
+  });
+}
+
+export async function editComment(_: FormState, form: FormData): Promise<FormState> {
+  return run(field(form, 'slug'), `${commentPath(form)}/${field(form, 'comment')}`, 'PATCH', {
+    body: field(form, 'body'),
+  });
+}
+
+export async function deleteComment(_: FormState, form: FormData): Promise<FormState> {
+  return run(field(form, 'slug'), `${commentPath(form)}/${field(form, 'comment')}`, 'DELETE');
+}
+
 function workflowPath(form: FormData): string {
   const slug = field(form, 'slug');
   return `/orgs/${slug}/workspaces/${field(form, 'workspace')}`;

@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 import pytest
+from django.core import mail
 from django.db import IntegrityError, transaction
 
 from domains.tasks import operations as tasks
@@ -362,6 +363,88 @@ class TestAssigning:
 
         with pytest.raises(Invalid):
             tasks.assign(task=make_task(), assignee=member)
+
+    def test_somebody_who_cannot_open_the_workspace_is_refused(
+        self, make_task, owner, joiner, workspace
+    ):
+        """They would be handed work that answers them with a 404."""
+        from domains.identity import operations as identity
+
+        elsewhere = workspaces.create(actor=owner, name="Marketing", key="MKT")
+        contractor = joiner()
+        identity.set_workspace_access(
+            actor=owner, member=contractor, restricted=True, workspaces=[elsewhere]
+        )
+
+        with pytest.raises(Invalid, match="cannot see this workspace"):
+            tasks.assign(task=make_task(), assignee=contractor)
+
+
+class TestTellingTheAssignee:
+    def test_they_are_emailed(self, on_commit, make_task, owner, joiner):
+        member = joiner()
+
+        with on_commit():
+            tasks.assign(task=make_task("Ship it"), assignee=member, actor=owner)
+
+        assert len(mail.outbox) == 1
+        sent = mail.outbox[0]
+        assert sent.to == [member.user.email]
+        assert "ENG-1" in sent.subject
+        assert "Ship it" in sent.body
+
+    def test_the_message_links_to_the_task(self, on_commit, make_task, joiner, owner):
+        with on_commit():
+            tasks.assign(task=make_task(), assignee=joiner(), actor=owner)
+
+        assert "/acme/ENG?task=ENG-1" in mail.outbox[0].body
+
+    def test_giving_it_to_yourself_sends_nothing(self, on_commit, make_task, owner):
+        with on_commit():
+            tasks.assign(task=make_task(), assignee=owner, actor=owner)
+
+        assert mail.outbox == []
+
+    def test_assigning_the_same_person_again_sends_nothing(
+        self, on_commit, make_task, owner, joiner
+    ):
+        member = joiner()
+        task = tasks.assign(task=make_task(), assignee=member, actor=owner, notify=False)
+
+        with on_commit():
+            tasks.assign(task=task, assignee=member, actor=owner)
+
+        assert mail.outbox == []
+
+    def test_taking_it_off_them_sends_nothing(self, on_commit, make_task, owner, joiner):
+        task = tasks.assign(task=make_task(), assignee=joiner(), actor=owner, notify=False)
+
+        with on_commit():
+            tasks.assign(task=task, assignee=None, actor=owner)
+
+        assert mail.outbox == []
+
+    def test_creating_a_task_already_assigned_tells_them(
+        self, on_commit, make_task, owner, joiner
+    ):
+        member = joiner()
+
+        with on_commit():
+            make_task(assignee=member)
+
+        assert [m.to for m in mail.outbox] == [[member.user.email]]
+
+    def test_a_rolled_back_assignment_tells_nobody(self, on_commit, make_task, owner, joiner):
+        """The email is queued on commit, so a failure later cannot leak one."""
+        member = joiner()
+        task = make_task()
+
+        with on_commit(), pytest.raises(RuntimeError):
+            with transaction.atomic():
+                tasks.assign(task=task, assignee=member, actor=owner)
+                raise RuntimeError("something else went wrong")
+
+        assert mail.outbox == []
 
 
 class TestDates:

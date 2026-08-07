@@ -1,7 +1,9 @@
 from uuid import UUID
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
+from domains.identity.models import OrgMember, OrgRole
+from domains.identity.queries import members_of
 from domains.workspaces.models import (
     WorkflowState,
     WorkflowTransition,
@@ -26,6 +28,27 @@ def workspaces_for(member) -> QuerySet[Workspace]:
         return workspaces
 
     return workspaces.filter(grants__member=member)
+
+
+def members_who_see(workspace) -> QuerySet[OrgMember]:
+    """Everybody allowed to open this workspace.
+
+    The same rule as workspaces_for read from the other end. Anywhere somebody
+    is about to be told about work here, this is the list they have to be on,
+    or the message points them at a page that will turn them away.
+
+    Written as a filter rather than a loop over sees_every_workspace because
+    that one is a property on the row, and this has to stay a query.
+    """
+    return (
+        members_of(workspace.org)
+        .filter(
+            Q(restricted=False)
+            | Q(role__in=[OrgRole.OWNER, OrgRole.ADMIN])
+            | Q(workspace_grants__workspace=workspace)
+        )
+        .distinct()
+    )
 
 
 def workspace_by_key(org, key: str) -> Workspace | None:

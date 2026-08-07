@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, Trash2 } from 'lucide-react';
+import { ChevronLeft, LoaderCircle, Trash2 } from 'lucide-react';
 import { useActionState, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 
@@ -13,6 +13,7 @@ import {
   StatePicker,
   UNASSIGNED,
 } from '@/components/tasks/pickers';
+import { TaskComments } from '@/components/tasks/task-comments';
 import { TaskDialog } from '@/components/tasks/task-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +21,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { fieldError, idle } from '@/lib/form';
 import { useDraft, useSubmitOnChange } from '@/lib/submit-on-change';
-import type { Member, Task, WorkflowState } from '@/lib/types';
+import type { Comment, Member, Task, User, WorkflowState, WorkspacePerson } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 function SaveIndicator({ error }: { error: string | null }) {
@@ -60,7 +61,14 @@ type Props = {
   task: Task;
   subtasks: Task[];
   states: WorkflowState[];
+  people: WorkspacePerson[];
   members: Member[];
+  comments: Comment[];
+  commentsLoading: boolean;
+  viewer: User;
+  viewerId: string;
+  canModerate: boolean;
+  now: string;
   parentKey?: string;
   onOpen: (key: string) => void;
   /** Present only when the drawer walked here from another task. */
@@ -108,7 +116,14 @@ export function TaskDrawer({
   task,
   subtasks,
   states,
+  people,
   members,
+  comments,
+  commentsLoading,
+  viewer,
+  viewerId,
+  canModerate,
+  now,
   parentKey,
   onOpen,
   onBack,
@@ -360,6 +375,36 @@ export function TaskDrawer({
                     <SubtaskDelete slug={slug} workspace={workspace} task={child} />
                   </div>
                 ))
+              )}
+            </div>
+
+            <div>
+              <Section
+                title={comments.length > 0 ? `Comments · ${comments.length}` : 'Comments'}
+                action={
+                  commentsLoading ? (
+                    <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
+                  ) : null
+                }
+              />
+
+              {commentsLoading ? (
+                <div className="space-y-2 py-2">
+                  <div className="h-3 w-1/3 rounded bg-muted" />
+                  <div className="h-3 w-2/3 rounded bg-muted" />
+                </div>
+              ) : (
+                <TaskComments
+                  slug={slug}
+                  workspace={workspace}
+                  taskKey={task.key}
+                  comments={comments}
+                  people={people}
+                  viewer={viewer}
+                  viewerId={viewerId}
+                  canModerate={canModerate}
+                  now={now}
+                />
               )}
             </div>
           </div>

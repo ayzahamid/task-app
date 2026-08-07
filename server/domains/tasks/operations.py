@@ -5,11 +5,12 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from domains.identity.models import OrgMember
+from domains.tasks.emails import send_assignment
 from domains.tasks.models import MAX_DEPTH, PRIORITIES, Task, segment
 from domains.tasks.queries import ancestors_of, children_of, subtree_of
 from domains.workspaces import operations as workflow
 from domains.workspaces.models import CLOSED_KINDS, StateKind, WorkflowState, Workspace
-from domains.workspaces.queries import initial_state, state_by_id
+from domains.workspaces.queries import initial_state, state_by_id, workspaces_for
 from shared.errors import Conflict, Invalid, NotFound
 
 PRIORITY_VALUES = {value for value, _ in PRIORITIES}
@@ -65,6 +66,10 @@ def check_assignee(workspace: Workspace, assignee: OrgMember | None) -> None:
         return
     if assignee.org_id != workspace.org_id or not assignee.is_active:
         raise Invalid("That person is not in this organisation.", field="assignee_id")
+    # Somebody restricted to other workspaces would be handed work they cannot
+    # open, and told about it by email.
+    if not workspaces_for(assignee).filter(pk=workspace.pk).exists():
+        raise Invalid("That person cannot see this workspace.", field="assignee_id")
 
 
 def check_ancestors_are_open(task: Task) -> None:
@@ -114,6 +119,7 @@ def create(
     priority: int = 2,
     start_date: date | None = None,
     due_date: date | None = None,
+    notify: bool = True,
 ) -> Task:
     title = title.strip()
     if not title:
@@ -173,6 +179,9 @@ def create(
     )
 
     refresh_above(task)
+
+    if assignee is not None and notify:
+        send_assignment(task=task, assignee=assignee, actor=actor)
     return task
 
 
@@ -227,12 +236,22 @@ def update(
 
 
 @transaction.atomic
-def assign(*, task: Task, assignee: OrgMember | None) -> Task:
+def assign(
+    *,
+    task: Task,
+    assignee: OrgMember | None,
+    actor: OrgMember | None = None,
+    notify: bool = True,
+) -> Task:
     check_assignee(task.workspace, assignee)
 
+    changed = task.assignee_id != (assignee.pk if assignee else None)
     task.assignee = assignee
     task.version += 1
     task.save(update_fields=["assignee", "version", "updated_at"])
+
+    if changed and assignee is not None and notify:
+        send_assignment(task=task, assignee=assignee, actor=actor)
     return task
 
 

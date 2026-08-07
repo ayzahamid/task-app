@@ -126,6 +126,8 @@ class Command(BaseCommand):
                 title=title,
                 parent=latest.get(depth - 1) if depth else None,
                 assignee=people.get(who),
+                # Fixtures, not news. Nobody wants nineteen emails from a reset.
+                notify=False,
                 priority=2 if depth else 1,
                 due_date=today + timedelta(days=due_in) if due_in else None,
             )

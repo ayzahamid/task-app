@@ -110,3 +110,20 @@ export type Task = {
 };
 
 export type MyTask = Task & { workspace_key: string };
+
+/** Somebody in a workspace, with the name a comment uses to reach them. */
+export type WorkspacePerson = {
+  member: Member;
+  /** Empty when two people share a handle, since it would then name nobody. */
+  handle: string | null;
+};
+
+export type Comment = {
+  id: string;
+  body: string;
+  /** Missing once the person who wrote it has left. */
+  author: Member | null;
+  mentions: Member[];
+  created_at: string;
+  edited_at: string | null;
+};

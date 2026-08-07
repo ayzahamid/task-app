@@ -1,0 +1,16 @@
+{% autoescape on %}
+<div style="font-family: ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 1.6; color: #141a24; max-width: 480px">
+  <p>{{ name }}, {{ author }} mentioned you on a task.</p>
+
+  <p style="margin: 20px 0; padding: 14px 16px; border: 1px solid #e3e8f1; border-radius: 6px; background: #f7f9fc">
+    <span style="font-family: ui-monospace, monospace; color: #5c6982">{{ task_key }}</span><br />
+    <strong style="font-size: 15px">{{ task_title }}</strong>
+  </p>
+
+  <blockquote style="margin: 0 0 20px; padding-left: 14px; border-left: 3px solid #e3e8f1; color: #141a24; white-space: pre-wrap">{{ body }}</blockquote>
+
+  <p>
+    <a href="{{ task_url }}" style="background: #141a24; color: #ffffff; text-decoration: none; border-radius: 4px; padding: 9px 14px; display: inline-block">Reply on {{ task_key }}</a>
+  </p>
+</div>
+{% endautoescape %}

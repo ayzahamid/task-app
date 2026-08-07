@@ -7,23 +7,38 @@ import { TaskTable } from '@/components/tasks/task-table';
 import { buttonVariants } from '@/components/ui/button';
 import { read } from '@/lib/server-api';
 import { requireMembership } from '@/lib/session';
-import type { Member, Task, Workflow, Workspace } from '@/lib/types';
+import type { Comment, Task, WorkspacePerson, Workflow, Workspace } from '@/lib/types';
 
 type Params = Promise<{ slug: string; key: string }>;
+type Query = Promise<{ task?: string }>;
 
-export default async function WorkspacePage({ params }: { params: Params }) {
+export default async function WorkspacePage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Query;
+}) {
   const { slug, key } = await params;
-  await requireMembership(slug);
+  const { task: openKey } = await searchParams;
+  const { session, membership } = await requireMembership(slug);
 
   const workspace = await read<Workspace>(`/orgs/${slug}/workspaces/${key}`);
   if (!workspace) notFound();
 
-  const [workflow, tasks, members] = await Promise.all([
-    read<Workflow>(`/orgs/${slug}/workspaces/${key}/workflow`),
-    read<Task[]>(`/orgs/${slug}/workspaces/${key}/tasks`),
-    read<Member[]>(`/orgs/${slug}/members`),
+  const base = `/orgs/${slug}/workspaces/${key}`;
+  const [workflow, tasks, people] = await Promise.all([
+    read<Workflow>(`${base}/workflow`),
+    read<Task[]>(`${base}/tasks`),
+    read<WorkspacePerson[]>(`${base}/members`),
   ]);
-  if (!workflow || !tasks || !members) throw new Error(`Could not load ${key}`);
+  if (!workflow || !tasks || !people) throw new Error(`Could not load ${key}`);
+
+  // Which task is open lives in the URL, so a link in an email opens straight
+  // onto it and a refresh brings its comments back with it.
+  const comments = openKey
+    ? ((await read<Comment[]>(`${base}/tasks/${openKey}/comments`)) ?? [])
+    : [];
 
   const open = tasks.filter((task) => !task.is_complete).length;
 
@@ -40,7 +55,11 @@ export default async function WorkspacePage({ params }: { params: Params }) {
             >
               Workflow
             </Link>
-            <NewTaskButton slug={slug} workspace={workspace.key} members={members} />
+            <NewTaskButton
+              slug={slug}
+              workspace={workspace.key}
+              members={people.map((person) => person.member)}
+            />
           </>
         }
       />
@@ -50,8 +69,14 @@ export default async function WorkspacePage({ params }: { params: Params }) {
         workspace={workspace.key}
         tasks={tasks}
         states={workflow.states}
-        members={members}
+        people={people}
+        openKey={openKey ?? null}
+        comments={comments}
+        viewer={session.user}
+        viewerId={membership.id}
+        canModerate={membership.role === 'owner' || membership.role === 'admin'}
         today={new Date().toISOString().slice(0, 10)}
+        now={new Date().toISOString()}
       />
     </>
   );

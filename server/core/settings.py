@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "domains.identity",
     "domains.workspaces",
     "domains.tasks",
+    "domains.comments",
     "realtime",
 ]
 

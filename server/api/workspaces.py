@@ -3,10 +3,13 @@ from uuid import UUID
 from ninja import Router, Schema, Status
 
 from api.access import current_member, current_workspace
+from api.schemas import MemberOut
+from domains.comments.mentions import unique_handles
 from domains.workspaces import operations as workspaces
 from domains.workspaces.models import WorkflowState, Workspace
 from domains.workspaces.queries import (
     archived_workspace_by_key,
+    members_who_see,
     state_by_id,
     states_of,
     transition_by_id,
@@ -38,6 +41,17 @@ class WorkspaceOut(Schema):
     name: str
     key: str
     description: str
+
+
+class WorkspaceMemberOut(Schema):
+    """Somebody in this workspace, and the name a comment uses to reach them.
+
+    The handle is empty when two people share one, since it would then resolve
+    to nobody.
+    """
+
+    member: MemberOut
+    handle: str | None
 
 
 class WorkflowOut(Schema):
@@ -137,6 +151,20 @@ def restore_workspace(request, slug: str, key: str):
     member = current_member(request, slug)
     workspace = archived_workspace(member.org, key)
     return workspaces.restore(actor=member, workspace=workspace)
+
+
+@router.get("/{slug}/workspaces/{key}/members", response=list[WorkspaceMemberOut])
+def list_workspace_members(request, slug: str, key: str):
+    """Who is in this workspace, and what to type to name them in a comment.
+
+    The org wide list is the wrong one here. It would offer a restricted person
+    as an assignee for work they cannot open, and the save would be refused.
+    """
+    workspace, _ = current_workspace(request, slug, key)
+    people = list(members_who_see(workspace))
+    handles = unique_handles(people)
+
+    return [{"member": person, "handle": handles.get(person.pk)} for person in people]
 
 
 @router.get("/{slug}/workspaces/{key}/workflow", response=WorkflowOut)

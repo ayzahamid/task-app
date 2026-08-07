@@ -1,0 +1,5 @@
+{{ name }}, {{ actor }} has put {{ task_key }} on you.
+
+{{ task_title }}
+
+It is in {{ workspace }}. Open {{ task_url }} to see it.

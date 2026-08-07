@@ -1,0 +1,9 @@
+{{ name }}, {{ author }} mentioned you on {{ task_key }}.
+
+{{ task_title }}
+
+{{ author }} said:
+
+{{ body }}
+
+Reply at {{ task_url }}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useActionState, useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useActionState, useEffect, useMemo, useState, useTransition } from 'react';
 
 import { assignTask, moveTask } from '@/app/[slug]/actions';
 import {
@@ -22,7 +23,7 @@ import {
 import { dueLabel } from '@/lib/dates';
 import { idle } from '@/lib/form';
 import { useSubmitOnChange } from '@/lib/submit-on-change';
-import type { Member, Task, WorkflowState } from '@/lib/types';
+import type { Comment, Member, Task, User, WorkflowState, WorkspacePerson } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const COLUMNS = 'grid-cols-[76px_1fr_84px_148px_140px_64px]';
@@ -239,22 +240,57 @@ type Props = {
   workspace: string;
   tasks: Task[];
   states: WorkflowState[];
-  members: Member[];
+  people: WorkspacePerson[];
+  /** Which task the URL says is open, and the comments the server loaded for it. */
+  openKey: string | null;
+  comments: Comment[];
+  viewer: User;
+  viewerId: string;
+  canModerate: boolean;
   /** The server's idea of today, so due labels render the same on both sides. */
   today: string;
+  /** The server's clock, so comment times agree on both sides. */
+  now: string;
 };
 
-export function TaskTable({ slug, workspace, tasks, states, members, today }: Props) {
+export function TaskTable({
+  slug,
+  workspace,
+  tasks,
+  states,
+  people,
+  openKey: linked,
+  comments,
+  viewer,
+  viewerId,
+  canModerate,
+  today,
+  now,
+}: Props) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [loading, navigate] = useTransition();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+
   // A stack rather than a single key, so walking into a subtask can be undone.
-  // The last entry is what the drawer shows.
-  const [trail, setTrail] = useState<string[]>([]);
+  // The last entry is what the drawer shows. The URL follows it so a link in an
+  // email lands on the right task and its comments arrive with the page.
+  const [trail, setTrail] = useState<string[]>(linked ? [linked] : []);
+  const members = useMemo(() => people.map((person) => person.member), [people]);
   const shared = { slug, workspace, members };
 
   // Held by key rather than by object, so the drawer follows the fresh copy
   // after a save re-renders the page.
   const openKey = trail.at(-1) ?? null;
   const openTask = tasks.find((task) => task.key === openKey) ?? null;
+
+  useEffect(() => {
+    const url = openKey ? `${pathname}?task=${openKey}` : pathname;
+    if (openKey === linked) return;
+    // Replace rather than push, so browser back leaves the workspace instead of
+    // walking through every task that was opened along the way.
+    navigate(() => router.replace(url, { scroll: false }));
+  }, [openKey, linked, pathname, router]);
 
   const open = (key: string) => setTrail([key]);
   const push = (key: string) => setTrail((stack) => [...stack, key]);
@@ -385,7 +421,16 @@ export function TaskTable({ slug, workspace, tasks, states, members, today }: Pr
           task={openTask}
           subtasks={tasks.filter((child) => child.parent_id === openTask.id)}
           states={states}
+          people={people}
           members={members}
+          // Only the comments the server actually loaded for this task. While
+          // the URL is catching up they belong to the task left behind.
+          comments={linked === openTask.key ? comments : []}
+          commentsLoading={loading || linked !== openTask.key}
+          viewer={viewer}
+          viewerId={viewerId}
+          canModerate={canModerate}
+          now={now}
           parentKey={openTask.parent_id ? keyById.get(openTask.parent_id) : undefined}
           onOpen={push}
           onBack={trail.length > 1 ? back : undefined}

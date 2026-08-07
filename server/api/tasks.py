@@ -188,6 +188,7 @@ def assign_task(request, slug: str, key: str, task_key: str, payload: AssigneeIn
     return tasks.assign(
         task=find_task(workspace, task_key),
         assignee=find_assignee(member, payload.assignee_id),
+        actor=member,
     )
 
 
