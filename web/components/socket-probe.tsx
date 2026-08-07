@@ -3,15 +3,14 @@
 import { useEffect, useState } from 'react';
 
 import { StatusDot, type Health } from '@/components/status-dot';
-
-const url = process.env.NEXT_PUBLIC_WS_URL ?? 'ws://localhost:8000/ws';
+import { socketOrigin } from '@/lib/live';
 
 export function SocketProbe() {
   const [state, setState] = useState<Health>('pending');
   const [detail, setDetail] = useState('connecting');
 
   useEffect(() => {
-    const socket = new WebSocket(`${url}/ping`);
+    const socket = new WebSocket(`${socketOrigin()}/health`);
     let sentAt = 0;
 
     socket.onopen = () => {

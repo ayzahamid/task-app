@@ -4,26 +4,51 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from domains.identity.models import OrgMember
+from domains.identity.models import OrgMember, OrgRole
 from domains.tasks.emails import send_assignment
 from domains.tasks.models import MAX_DEPTH, PRIORITIES, Task, segment
 from domains.tasks.queries import ancestors_of, children_of, subtree_of
 from domains.workspaces import operations as workflow
 from domains.workspaces.models import CLOSED_KINDS, StateKind, WorkflowState, Workspace
 from domains.workspaces.queries import initial_state, state_by_id, workspaces_for
-from shared.errors import Conflict, Invalid, NotFound
+from shared.errors import Conflict, Invalid, NotAllowed, NotFound
 
 PRIORITY_VALUES = {value for value, _ in PRIORITIES}
+
+
+def require_contributor(actor: OrgMember, what: str) -> None:
+    """A guest reads a workspace and comments in it. It does not change the work.
+
+    Checked here rather than at the route, so a new caller cannot reach these
+    without handing over somebody to check.
+    """
+    if not actor.at_least(OrgRole.MEMBER):
+        raise NotAllowed(f"A guest cannot {what}.")
 
 
 def refresh_rollups(workspace: Workspace, paths: list[str]) -> None:
     """Recount what sits under each of the given paths.
 
-    Recounting rather than nudging a counter up and down. A count that drifts is
-    worse than a count that costs one query per ancestor, and there are at most
-    four ancestors.
+    Recounting rather than nudging a counter up and down, because a counter
+    that drifts is worse than one query per ancestor and there are at most four
+    of them.
+
+    The ancestor row is locked before it is counted. Two people finishing two
+    siblings at once would otherwise both count before either committed, both
+    see the other still open, and the later write would put back a number that
+    was already wrong. It stays wrong: the parent then fails its own check
+    constraint on the way to Done and nothing in the app can talk it round.
+
+    Shortest path first, so two transactions touching the same branch always
+    take its rows in the same order and queue instead of deadlocking.
     """
-    for path in paths:
+    for path in sorted(paths):
+        ancestor = (
+            Task.objects.select_for_update().filter(workspace=workspace, path=path).first()
+        )
+        if ancestor is None:
+            continue
+
         totals = (
             Task.objects.alive()
             .filter(workspace=workspace, path__startswith=f"{path}.")
@@ -121,6 +146,8 @@ def create(
     due_date: date | None = None,
     notify: bool = True,
 ) -> Task:
+    require_contributor(actor, "create tasks")
+
     title = title.strip()
     if not title:
         raise Invalid("Give the task a title.", field="title")
@@ -188,6 +215,7 @@ def create(
 @transaction.atomic
 def update(
     *,
+    actor: OrgMember,
     task: Task,
     title: str | None = None,
     description: str | None = None,
@@ -196,6 +224,8 @@ def update(
     due_date: date | None = None,
     clear_dates: bool = False,
 ) -> Task:
+    require_contributor(actor, "change a task")
+
     changed: list[str] = []
 
     if title is not None:
@@ -238,11 +268,12 @@ def update(
 @transaction.atomic
 def assign(
     *,
+    actor: OrgMember,
     task: Task,
     assignee: OrgMember | None,
-    actor: OrgMember | None = None,
     notify: bool = True,
 ) -> Task:
+    require_contributor(actor, "give work to somebody")
     check_assignee(task.workspace, assignee)
 
     changed = task.assignee_id != (assignee.pk if assignee else None)
@@ -256,8 +287,10 @@ def assign(
 
 
 @transaction.atomic
-def move_to_state(*, task: Task, state: WorkflowState) -> Task:
+def move_to_state(*, actor: OrgMember, task: Task, state: WorkflowState) -> Task:
     """Move a task, provided the workflow allows it and nothing inside is open."""
+    require_contributor(actor, "move a task")
+
     if state.workspace_id != task.workspace_id:
         raise Invalid("That state belongs to another workspace.", field="state_id")
 
@@ -287,8 +320,10 @@ def move_to_state(*, task: Task, state: WorkflowState) -> Task:
 
 
 @transaction.atomic
-def reparent(*, task: Task, parent: Task | None) -> Task:
+def reparent(*, actor: OrgMember, task: Task, parent: Task | None) -> Task:
     """Move a task, and everything under it, somewhere else in the tree."""
+    require_contributor(actor, "move a task")
+
     if parent is not None:
         if parent.workspace_id != task.workspace_id:
             raise Invalid("That parent is in another workspace.", field="parent_id")
@@ -347,19 +382,21 @@ def subtree_height(task: Task) -> int:
 
 
 @transaction.atomic
-def delete(*, task: Task, promote_children: bool = False) -> int:
+def delete(*, actor: OrgMember, task: Task, promote_children: bool = False) -> int:
     """Remove a task, deciding what happens to what was inside it.
 
     A task with children forces the choice rather than guessing. Deleting is
     soft, so the tree can be put back and history still resolves.
     """
+    require_contributor(actor, "delete a task")
+
     ancestors = task.ancestor_paths
 
     if promote_children:
         # Everything inside moves up to where this task was, then only this
         # task goes.
         for child in list(children_of(task)):
-            reparent(task=child, parent=task.parent)
+            reparent(actor=actor, task=child, parent=task.parent)
         doomed = []
     else:
         doomed = list(subtree_of(task))

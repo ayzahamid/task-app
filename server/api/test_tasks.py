@@ -225,3 +225,71 @@ class TestScoping:
     @pytest.mark.parametrize("method", ["get", "post"])
     def test_every_task_route_needs_a_session(self, client, workspace, method):
         assert getattr(client, method)(BASE).status_code == 401
+
+
+class TestAGuestOverHttp:
+    """The same rule, seen from outside, because that is where it is reached."""
+
+    @pytest.fixture
+    def guest(self, joiner):
+        return joiner(email="joe@example.test", role="guest")
+
+    def test_a_guest_can_read_the_list(self, sign_in, guest, workspace, make_task):
+        make_task()
+
+        assert sign_in(guest).get(BASE).status_code == 200
+
+    def test_a_guest_cannot_create(self, sign_in, guest, workspace):
+        response = sign_in(guest).post(
+            BASE, data={"title": "Mine now"}, content_type="application/json"
+        )
+
+        assert response.status_code == 403
+
+    def test_a_guest_cannot_move_a_task(self, sign_in, guest, make_task, states):
+        task = make_task()
+
+        response = sign_in(guest).post(
+            f"{BASE}/{task.key}/state",
+            data={"state_id": str(states["In progress"].pk)},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 403
+
+    def test_a_guest_cannot_edit(self, sign_in, guest, make_task):
+        task = make_task()
+
+        response = sign_in(guest).patch(
+            f"{BASE}/{task.key}", data={"title": "Renamed"}, content_type="application/json"
+        )
+
+        assert response.status_code == 403
+
+    def test_a_guest_cannot_assign(self, sign_in, guest, make_task, owner):
+        task = make_task()
+
+        response = sign_in(guest).post(
+            f"{BASE}/{task.key}/assignee",
+            data={"assignee_id": str(owner.pk)},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 403
+
+    def test_a_guest_cannot_delete(self, sign_in, guest, make_task):
+        task = make_task()
+
+        assert sign_in(guest).delete(f"{BASE}/{task.key}").status_code == 403
+
+    def test_a_guest_can_still_comment(self, sign_in, guest, make_task):
+        """Reading and talking is the whole point of the role."""
+        task = make_task()
+
+        response = sign_in(guest).post(
+            f"{BASE}/{task.key}/comments",
+            data={"body": "Any update on this?"},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 201

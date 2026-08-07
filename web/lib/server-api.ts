@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 const origin = process.env.API_ORIGIN ?? 'http://localhost:8000';
 const CSRF_COOKIE = 'taskapp_csrf';
@@ -50,6 +50,21 @@ function parseSetCookie(raw: string): ParsedCookie {
   };
 }
 
+/**
+ * Who the browser is, passed on to Django.
+ *
+ * Every request to the API leaves from this server, so without this Django
+ * sees one address for everybody and anything it counts per caller becomes one
+ * shared bucket. Django only believes this from an address it was told to
+ * trust.
+ */
+async function forwardedFor(): Promise<Record<string, string>> {
+  const incoming = await headers();
+  const chain = incoming.get('x-forwarded-for');
+
+  return chain ? { 'x-forwarded-for': chain } : {};
+}
+
 function headerFrom(jar: Jar): string {
   return jar
     .getAll()
@@ -84,15 +99,25 @@ async function errorFrom(response: Response): Promise<ApiError> {
   return { code: 'unavailable', message: 'Something went wrong. Try again.' };
 }
 
-/** A read during server rendering. Cookies go out, nothing comes back. */
+/**
+ * A read during server rendering. Cookies go out, nothing comes back.
+ *
+ * Null means the caller may not have it, which a page turns into a 404. A
+ * server fault throws instead, because rendering an empty page over a broken
+ * backend tells the reader their data is gone when it is not.
+ */
 export async function read<T>(path: string): Promise<T | null> {
   const jar = await cookies();
   const response = await fetch(`${origin}/api${path}`, {
-    headers: { cookie: headerFrom(jar) },
+    headers: { cookie: headerFrom(jar), ...(await forwardedFor()) },
     cache: 'no-store',
   });
 
-  return response.ok ? ((await response.json()) as T) : null;
+  if (response.ok) return (await response.json()) as T;
+  if (response.status >= 500) {
+    throw new Error(`The API failed on ${path} with ${response.status}`);
+  }
+  return null;
 }
 
 /**
@@ -134,6 +159,7 @@ export async function write<T>(
       'content-type': 'application/json',
       'x-csrftoken': csrf.token,
       cookie: csrf.cookie,
+      ...(await forwardedFor()),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',

@@ -103,12 +103,13 @@ def make_task(owner, workspace):
 
 
 @pytest.fixture
-def move(states):
+def move(states, owner):
     """Walks a task to a state through legal moves, so setup stays short."""
 
-    def go(task, name: str):
+    def go(task, name: str, actor=None):
+        actor = actor or owner
         if name in {"Done", "Blocked"} and task.state.name != "In progress":
-            task = tasks.move_to_state(task=task, state=states["In progress"])
-        return tasks.move_to_state(task=task, state=states[name])
+            task = tasks.move_to_state(actor=actor, task=task, state=states["In progress"])
+        return tasks.move_to_state(actor=actor, task=task, state=states[name])
 
     return go

@@ -165,11 +165,8 @@ class WorkflowTransition(Record):
 class WorkspaceAccess(Record):
     """Which workspaces one person can see, when they cannot see all of them.
 
-    An organisation member reaches every workspace by default, because that is
-    what most teams want and a wall nobody asked for is just friction. Somebody
-    marked as restricted reaches only the workspaces listed here, which is what
-    makes it possible to bring in a contractor or a client without showing them
-    everything.
+    A member reaches every workspace unless they are marked restricted, in
+    which case they reach only the ones listed here.
     """
 
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="grants")

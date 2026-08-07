@@ -1,4 +1,5 @@
 import json
+from ipaddress import ip_network
 
 import pytest
 from django.conf import settings
@@ -119,3 +120,128 @@ class TestJoin:
 
     def test_joining_needs_an_account(self, client):
         assert post(client, "/api/auth/join", {"code": "NOPE-ZZZZZZ"}).status_code == 401
+
+
+class TestSigningInIsRateLimited:
+    """Unlimited guessing is the difference between a password and a delay."""
+
+    @pytest.fixture(autouse=True)
+    def empty_cache(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        yield
+        cache.clear()
+
+    def wrong(self, client, email="ada@example.test"):
+        return client.post(
+            "/api/auth/login",
+            data={"email": email, "password": "not-the-password"},
+            content_type="application/json",
+        )
+
+    def test_it_gives_up_on_an_address_after_ten_wrong_guesses(self, client, owner):
+        for _ in range(10):
+            assert self.wrong(client).status_code == 422
+
+        refused = self.wrong(client)
+
+        assert refused.status_code == 429
+        assert refused.json()["code"] == "too_many_attempts"
+
+    def test_the_right_password_is_refused_too_once_it_is_locked(self, client, owner):
+        """Otherwise the limit is only an inconvenience to somebody guessing."""
+        for _ in range(11):
+            self.wrong(client)
+
+        response = client.post(
+            "/api/auth/login",
+            data={"email": "ada@example.test", "password": PASSWORD},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 429
+
+    def test_signing_in_clears_the_count_for_that_address(self, client, owner):
+        for _ in range(5):
+            self.wrong(client)
+
+        assert (
+            client.post(
+                "/api/auth/login",
+                data={"email": "ada@example.test", "password": PASSWORD},
+                content_type="application/json",
+            ).status_code
+            == 200
+        )
+
+        # Back to a full allowance, so an earlier fumble does not lock somebody
+        # out much later.
+        for _ in range(10):
+            assert self.wrong(client).status_code == 422
+
+    def test_one_address_being_locked_does_not_lock_another(self, client, owner, joiner):
+        joiner(email="grace@example.test")
+
+        for _ in range(11):
+            self.wrong(client)
+
+        assert self.wrong(client, "grace@example.test").status_code == 422
+
+    def test_signing_in_never_counts_against_the_caller(self, client, owner, settings):
+        """Everybody arrives through the same proxy, so a success that spent
+        budget would let ordinary use lock the whole deployment out."""
+        settings.TRUSTED_PROXIES = []
+
+        for _ in range(40):
+            assert (
+                client.post(
+                    "/api/auth/login",
+                    data={"email": "ada@example.test", "password": PASSWORD},
+                    content_type="application/json",
+                ).status_code
+                == 200
+            )
+
+
+class TestWhoTheCallerIs:
+    """The per caller limit is only worth having if callers are distinguishable."""
+
+    @pytest.fixture(autouse=True)
+    def empty_cache(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        yield
+        cache.clear()
+
+    def attempt(self, client, forwarded, attempt_number=0):
+        # A different address each time, so only the caller bucket fills up and
+        # the per address limit stays out of the way.
+        return client.post(
+            "/api/auth/login",
+            data={"email": f"nobody{attempt_number}@example.test", "password": "wrong"},
+            content_type="application/json",
+            HTTP_X_FORWARDED_FOR=forwarded,
+        )
+
+    def test_a_forwarded_address_is_believed_from_a_proxy_we_put_there(
+        self, client, settings, db
+    ):
+        settings.TRUSTED_PROXIES = [ip_network("127.0.0.0/8")]
+
+        for n in range(30):
+            assert self.attempt(client, "203.0.113.7", n).status_code == 422
+
+        # That one is spent. Somebody else behind the same proxy is not.
+        assert self.attempt(client, "203.0.113.7", 30).status_code == 429
+        assert self.attempt(client, "198.51.100.4", 31).status_code == 422
+
+    def test_a_forwarded_address_is_ignored_from_anywhere_else(self, client, settings, db):
+        """Otherwise the limit is opt out: pick a new address, get a new bucket."""
+        settings.TRUSTED_PROXIES = []
+
+        for n in range(30):
+            assert self.attempt(client, "203.0.113.7", n).status_code == 422
+
+        assert self.attempt(client, "198.51.100.4", 30).status_code == 429

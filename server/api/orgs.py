@@ -9,7 +9,11 @@ from domains.identity import operations as identity
 from domains.identity.models import OrgRole
 from domains.identity.queries import invite_by_id, invites_for, member_by_id, members_of
 from domains.workspaces.models import Workspace
-from domains.workspaces.queries import granted_workspace_ids
+from domains.workspaces.queries import (
+    granted_workspace_ids,
+    keys_of,
+    workspaces_by_keys,
+)
 from shared.errors import NotFound
 
 router = Router()
@@ -117,11 +121,8 @@ def revoke_invite(request, slug: str, invite_id: UUID):
 
 
 def named_workspaces(org, keys: list[str]) -> list[Workspace]:
-    if not keys:
-        return []
-
-    found = list(Workspace.objects.live().filter(org=org, key__in=[k.upper() for k in keys]))
-    if len(found) != len(set(k.upper() for k in keys)):
+    found = workspaces_by_keys(org, keys)
+    if keys and not found:
         raise NotFound("One of those workspaces does not exist.")
     return found
 
@@ -133,12 +134,9 @@ def read_access(request, slug: str, member_id: UUID):
     if target is None:
         raise NotFound("No such member.")
 
-    granted = granted_workspace_ids(target)
     return {
         "restricted": target.restricted,
-        "workspace_keys": list(
-            Workspace.objects.filter(id__in=granted).values_list("key", flat=True)
-        ),
+        "workspace_keys": keys_of(granted_workspace_ids(target)),
     }
 
 

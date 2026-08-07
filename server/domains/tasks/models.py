@@ -5,7 +5,6 @@ from domains.identity.models import OrgMember
 from domains.workspaces.models import CLOSED_KINDS, StateKind, WorkflowState, Workspace
 from shared.models import Record
 
-# Five levels. Past that you are not organising work, you are avoiding it.
 MAX_DEPTH = 4
 
 # Zero padded so paths sort and compare as plain text.
@@ -49,7 +48,15 @@ class TaskQuerySet(models.QuerySet["Task"]):
         return self.filter(Q(pk=task.pk) | Q(path__startswith=f"{task.path}."))
 
     def with_related(self):
-        return self.select_related("state", "assignee__user", "created_by__user")
+        """Everything a serialised task reaches, in one round trip.
+
+        The grants are here because a restricted assignee is asked which
+        workspaces they can see, and without this that is one more query per
+        row in the list.
+        """
+        return self.select_related(
+            "state", "assignee__user", "created_by__user"
+        ).prefetch_related("assignee__workspace_grants__workspace")
 
 
 class Task(Record):
@@ -103,7 +110,10 @@ class Task(Record):
     open_descendant_count = models.PositiveIntegerField(default=0)
     total_descendant_count = models.PositiveIntegerField(default=0)
 
-    # Bumped on every write. The socket layer uses it to reject a stale edit.
+    # Bumped on every write, so a client can tell that a row it is holding has
+    # moved on. Nothing refuses a write on it yet.
+    # TODO: compare it on PATCH and answer 409, once the drawer can send back
+    # the version it rendered without fighting the live refresh.
     version = models.PositiveIntegerField(default=1)
     deleted_at = models.DateTimeField(null=True, blank=True)
 

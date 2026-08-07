@@ -20,3 +20,7 @@ next-env.d.ts
 
 postgres-data/
 redis-data/
+
+brevo.txt
+*.secret
+secrets/

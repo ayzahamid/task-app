@@ -47,6 +47,9 @@ services:
     environment:
       DATABASE_URL: postgres://taskapp:taskapp@postgres:5432/taskapp
       REDIS_URL: redis://redis:6379/0
+      # The web container is the only thing in front of the API here, so its
+      # forwarded address is the one worth believing.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
       # Bind mounts on macOS do not deliver inotify events, so the reloader has
       # to poll or it silently serves stale code.
       WATCHFILES_FORCE_POLLING: "true"

@@ -35,7 +35,8 @@ class NotAllowed(DomainError):
 class Conflict(DomainError):
     """The request is valid but the current state will not accept it.
 
-    Illegal workflow moves, dependency cycles, and stale writes all land here.
+    An illegal workflow move, or finishing a parent with work still open inside
+    it, both land here.
     """
 
     status = 409
@@ -45,3 +46,10 @@ class Conflict(DomainError):
 class Invalid(DomainError):
     status = 422
     code = "invalid"
+
+
+class TooManyAttempts(DomainError):
+    """The caller is going too fast and has been asked to wait."""
+
+    status = 429
+    code = "too_many_attempts"

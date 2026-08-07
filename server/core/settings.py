@@ -1,6 +1,9 @@
 import os
+from ipaddress import ip_network
 from pathlib import Path
 from urllib.parse import urlparse
+
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -17,8 +20,15 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in env(name, default).split(",") if item.strip()]
 
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-key-change-me")
+DEV_SECRET = "dev-only-key-change-me"
+SECRET_KEY = env("DJANGO_SECRET_KEY", DEV_SECRET)
 DEBUG = env_bool("DJANGO_DEBUG", False)
+
+# Anything signed with a key that is in the repository can be forged by anybody
+# who has read it, sessions included. Refusing to start is the only safe answer,
+# because the alternative is running and looking fine.
+if not DEBUG and SECRET_KEY == DEV_SECRET:
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY before running with DEBUG off.")
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 # No admin, no staticfiles, no messages. The UI is Next and the API is Ninja,
@@ -116,7 +126,6 @@ AUTH_USER_MODEL = "identity.User"
 
 AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
 
-# Argon2 first. The rest stay so existing hashes keep verifying.
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
@@ -142,6 +151,15 @@ CSRF_COOKIE_NAME = "taskapp_csrf"
 CSRF_COOKIE_HTTPONLY = False
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:3000")
+
+# Whose X-Forwarded-For we believe. Only things we put in front of this: the
+# Next server here, and whatever terminates TLS in a deployment. From anywhere
+# else the header is just something the caller typed.
+#
+# Networks rather than addresses, because a container's address is assigned
+# when it starts and nobody wants to chase it. Parsed here so a typo stops the
+# server instead of quietly trusting nothing.
+TRUSTED_PROXIES = [ip_network(entry, strict=False) for entry in env_list("TRUSTED_PROXIES")]
 
 # Plain SMTP in every environment. Locally that points at mailpit; in
 # production at a provider such as Resend, whose SMTP endpoint takes the API

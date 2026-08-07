@@ -30,6 +30,8 @@ class CommentIn(Schema):
 BASE = "/{slug}/workspaces/{key}/tasks/{task_key}/comments"
 
 
+# TODO: unbounded, like the task list. A busy task will want the newest page
+# and a way back through the rest.
 @router.get(BASE, response=list[CommentOut])
 def list_comments(request, slug: str, key: str, task_key: str):
     workspace, _ = current_workspace(request, slug, key)

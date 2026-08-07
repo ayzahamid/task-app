@@ -30,6 +30,8 @@ def send(*, subject: str, template: str, to: str, context: dict) -> None:
         logger.exception("notification failed template=%s to=%s", template, to)
 
 
+# TODO: one email per mention, sent from the request thread. A person named in
+# five comments at once gets five. Wants batching behind a queue.
 def send_mention(*, comment, member) -> None:
     """Tell somebody a comment named them, once the comment has committed."""
     task = comment.task

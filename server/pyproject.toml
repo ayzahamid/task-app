@@ -42,7 +42,7 @@ select = ["E", "F", "I", "UP", "B", "DJ", "RUF"]
 ignore = ["RUF012"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["core", "kernel", "api", "realtime", "domains"]
+known-first-party = ["core", "shared", "api", "realtime", "domains"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "core.settings"

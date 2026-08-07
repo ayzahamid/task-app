@@ -8,9 +8,7 @@ from shared.models import Record
 class Comment(Record):
     """Something somebody said about a task.
 
-    Flat rather than threaded. A reply to a reply is rarely what people want on
-    a task, and a thread that can nest is a tree to render, a depth to cap and
-    an order to argue about, for very little.
+    Flat rather than threaded.
     """
 
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")

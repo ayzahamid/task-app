@@ -18,8 +18,7 @@ def unique_handles(among) -> dict:
     """The handle each person answers to, keyed by member id.
 
     Anybody sharing a handle with somebody else is left out, because a comment
-    naming them resolves to nobody. Offering the name anyway would be a lie the
-    composer tells once and the reader finds out about later.
+    naming them would resolve to nobody.
     """
     by_handle: dict[str, list] = {}
     for member in among:

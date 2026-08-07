@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
  * to /ws on whatever origin the page came from and picks up wss over https
  * without anything to configure.
  */
-function origin(): string {
+export function socketOrigin(): string {
   if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL;
 
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
@@ -64,7 +64,7 @@ export function useWorkspaceLive(slug: string, workspace: string, viewerId: stri
 
     const connect = () => {
       if (stopped) return;
-      socket = new WebSocket(`${origin()}/orgs/${slug}/workspaces/${workspace}`);
+      socket = new WebSocket(`${socketOrigin()}/orgs/${slug}/workspaces/${workspace}`);
 
       socket.onopen = () => {
         setConnected(true);

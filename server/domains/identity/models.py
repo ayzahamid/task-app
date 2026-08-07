@@ -180,9 +180,8 @@ class InviteCodeQuerySet(models.QuerySet["InviteCode"]):
 class InviteCode(Record):
     """A short code someone types in to join.
 
-    Stored in the clear, unlike a long emailed token, because the point is that
-    you can read it out loud. What limits the damage is that it expires, has a
-    use count, and can be revoked, not that it is secret forever.
+    Stored in the clear, unlike the emailed reset token, because it is short
+    enough to read out. Expiry, a use count and revocation are what limit it.
     """
 
     org = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="invites")

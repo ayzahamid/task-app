@@ -51,6 +51,24 @@ def members_who_see(workspace) -> QuerySet[OrgMember]:
     )
 
 
+def workspaces_by_keys(org, keys: list[str]) -> list[Workspace]:
+    """The live workspaces named by these keys, or nothing if one is missing.
+
+    All or none, because a partial match would silently grant access to fewer
+    workspaces than the caller asked for.
+    """
+    wanted = {key.upper() for key in keys}
+    if not wanted:
+        return []
+
+    found = list(workspaces_in(org).filter(key__in=wanted))
+    return found if len(found) == len(wanted) else []
+
+
+def keys_of(workspace_ids) -> list[str]:
+    return list(Workspace.objects.filter(id__in=workspace_ids).values_list("key", flat=True))
+
+
 def workspace_by_key(org, key: str) -> Workspace | None:
     return Workspace.objects.live().filter(org=org, key=key.upper()).first()
 

@@ -8,7 +8,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Task app',
-  description: 'Work that nests, blocks, and rolls up.',
+  description: 'Work that nests and rolls up.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

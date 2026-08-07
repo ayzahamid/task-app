@@ -141,8 +141,8 @@ class Command(BaseCommand):
                 continue
             task.refresh_from_db()
             if state_name != "In progress":
-                task = tasks.move_to_state(task=task, state=states["In progress"])
-            tasks.move_to_state(task=task, state=states[state_name])
+                task = tasks.move_to_state(actor=owner, task=task, state=states["In progress"])
+            tasks.move_to_state(actor=owner, task=task, state=states[state_name])
 
     def wipe(self) -> None:
         """Remove every trace of a previous run.

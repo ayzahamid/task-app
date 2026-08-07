@@ -131,7 +131,12 @@ def list_my_tasks(request, slug: str, mine: bool = True, open_only: bool = True)
 
 @router.get("/{slug}/workspaces/{key}/tasks", response=list[TaskOut])
 def list_tasks(request, slug: str, key: str):
-    """Everything in the workspace, ordered by path so the tree reads top down."""
+    """Everything in the workspace, ordered by path so the tree reads top down.
+
+    TODO: unbounded. Fine for the sizes here, wrong past a few thousand. Needs a
+    keyset page on (path, id), and the tree view needs a plan for what a page
+    boundary means halfway down a branch.
+    """
     workspace, _ = current_workspace(request, slug, key)
     return list(tasks_in(workspace))
 
@@ -165,6 +170,7 @@ def read_task(request, slug: str, key: str, task_key: str):
 def patch_task(request, slug: str, key: str, task_key: str, payload: TaskPatch):
     workspace, member = current_workspace(request, slug, key)
     task = tasks.update(
+        actor=member,
         task=find_task(workspace, task_key),
         title=payload.title,
         description=payload.description,
@@ -181,6 +187,7 @@ def patch_task(request, slug: str, key: str, task_key: str, payload: TaskPatch):
 def move_task(request, slug: str, key: str, task_key: str, payload: StateIn):
     workspace, member = current_workspace(request, slug, key)
     task = tasks.move_to_state(
+        actor=member,
         task=find_task(workspace, task_key),
         state=tasks.resolve_state(workspace, payload.state_id),
     )
@@ -192,9 +199,9 @@ def move_task(request, slug: str, key: str, task_key: str, payload: StateIn):
 def assign_task(request, slug: str, key: str, task_key: str, payload: AssigneeIn):
     workspace, member = current_workspace(request, slug, key)
     task = tasks.assign(
+        actor=member,
         task=find_task(workspace, task_key),
         assignee=find_assignee(member, payload.assignee_id),
-        actor=member,
     )
     publish(workspace=workspace, scope=TASKS, actor=member, task_key=task.key)
     return task
@@ -204,6 +211,7 @@ def assign_task(request, slug: str, key: str, task_key: str, payload: AssigneeIn
 def reparent_task(request, slug: str, key: str, task_key: str, payload: ParentIn):
     workspace, member = current_workspace(request, slug, key)
     task = tasks.reparent(
+        actor=member,
         task=find_task(workspace, task_key),
         parent=find_parent(workspace, payload.parent_key),
     )
@@ -220,7 +228,7 @@ def delete_task(request, slug: str, key: str, task_key: str, promote_children: b
     """
     workspace, member = current_workspace(request, slug, key)
     removed = tasks.delete(
-        task=find_task(workspace, task_key), promote_children=promote_children
+        actor=member, task=find_task(workspace, task_key), promote_children=promote_children
     )
     publish(workspace=workspace, scope=TASKS, actor=member)
     return {"removed": removed}

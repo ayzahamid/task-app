@@ -20,6 +20,11 @@ from realtime.routing import websocket_urlpatterns
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
+# Every websocket route sits behind the origin check, so a test that skips this
+# is testing the validator rather than the consumer.
+BROWSER_ORIGIN = (b"origin", b"http://localhost:3000")
+
+
 class Anonymous:
     is_authenticated = False
 
@@ -126,6 +131,34 @@ class TestWhoMayConnect:
         assert code == NOT_ALLOWED
 
 
+class TestTheHealthSocket:
+    """What /status probes. It has to exist, or that page lies about the app."""
+
+    async def test_it_answers_and_hangs_up(self, settings):
+        settings.ALLOWED_HOSTS = ["localhost", "testserver"]
+        socket = WebsocketCommunicator(application, "/ws/health", headers=[BROWSER_ORIGIN])
+
+        connected, _ = await socket.connect()
+        await socket.send_json_to({"hello": "web"})
+
+        assert connected
+        assert await socket.receive_json_from() == {
+            "type": "echo",
+            "payload": {"hello": "web"},
+        }
+        assert await socket.receive_output() == {"type": "websocket.close"}
+
+    async def test_it_needs_no_session(self, settings):
+        """It says the server is alive, which is not worth a login."""
+        settings.ALLOWED_HOSTS = ["localhost", "testserver"]
+        socket = WebsocketCommunicator(application, "/ws/health", headers=[BROWSER_ORIGIN])
+
+        connected, _ = await socket.connect()
+
+        assert connected
+        await socket.disconnect()
+
+
 class TestTheRealHandshake:
     """Through the whole stack, so the wiring in asgi.py is covered too."""
 
@@ -137,7 +170,7 @@ class TestTheRealHandshake:
             application,
             f"/ws/orgs/{owner.org.slug}/workspaces/ENG",
             headers=[
-                (b"origin", b"http://localhost:3000"),
+                BROWSER_ORIGIN,
                 (b"cookie", f"{settings.SESSION_COOKIE_NAME}={key}".encode()),
             ],
         )
@@ -153,7 +186,7 @@ class TestTheRealHandshake:
         socket = WebsocketCommunicator(
             application,
             f"/ws/orgs/{owner.org.slug}/workspaces/ENG",
-            headers=[(b"origin", b"http://localhost:3000")],
+            headers=[BROWSER_ORIGIN],
         )
 
         connected, code = await socket.connect()

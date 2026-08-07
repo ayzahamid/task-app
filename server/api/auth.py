@@ -1,3 +1,6 @@
+from ipaddress import ip_address
+
+from django.conf import settings
 from django.contrib.auth import login, logout
 from django.middleware.csrf import get_token
 from ninja import Router, Schema, Status
@@ -6,8 +9,54 @@ from api.schemas import SessionOut
 from api.security import public
 from domains.identity import operations as identity
 from domains.identity.queries import memberships_for
+from shared import throttle
+from shared.errors import DomainError
 
 router = Router()
+
+# Guessing a password should stay slower than a person typing one. Counted two
+# ways: by address, so one account cannot be ground down, and by caller, so
+# somebody spraying one guess across many accounts is stopped too.
+#
+# Only failures count. A success that spent budget would let ordinary use lock
+# people out, which is the more likely outage of the two.
+ATTEMPT_WINDOW = 15 * 60
+ATTEMPTS_PER_EMAIL = 10
+ATTEMPTS_PER_CALLER = 30
+
+SLOW_DOWN = "Too many attempts. Wait a few minutes and try again."
+
+
+def from_trusted_proxy(peer: str) -> bool:
+    try:
+        address = ip_address(peer)
+    except ValueError:
+        return False
+
+    return any(address in network for network in settings.TRUSTED_PROXIES)
+
+
+def caller(request) -> str:
+    """Whoever is asking, as far as we can trust.
+
+    Every browser reaches this through the Next server, so the peer address is
+    that one container for everybody. Counting it would be one shared bucket
+    and a queue of ordinary sign ins would close the door on the whole
+    deployment.
+
+    So the forwarded address is used, but only when the peer is a proxy we put
+    there. Anywhere else it is a header the caller wrote themselves, and
+    trusting it would let them pick a fresh bucket per attempt.
+    """
+    peer = request.META.get("REMOTE_ADDR", "")
+    if not from_trusted_proxy(peer):
+        return peer or "unknown"
+
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    # The client is the first entry. Everything after it is the proxies it
+    # passed through on the way here.
+    client = forwarded.split(",")[0].strip()
+    return client or peer
 
 
 class RegisterIn(Schema):
@@ -59,7 +108,21 @@ def register(request, payload: RegisterIn):
 
 @router.post("/login", auth=public, response=SessionOut)
 def sign_in(request, payload: LoginIn):
-    user = identity.sign_in(email=payload.email, password=payload.password)
+    by_email = f"login:email:{payload.email.strip().lower()}"
+    by_caller = f"login:ip:{caller(request)}"
+
+    throttle.check(by_caller, limit=ATTEMPTS_PER_CALLER, message=SLOW_DOWN)
+    throttle.check(by_email, limit=ATTEMPTS_PER_EMAIL, message=SLOW_DOWN)
+
+    try:
+        user = identity.sign_in(email=payload.email, password=payload.password)
+    except DomainError:
+        throttle.record(by_email, window=ATTEMPT_WINDOW)
+        throttle.record(by_caller, window=ATTEMPT_WINDOW)
+        raise
+
+    # Somebody who got in is not the person the limit is aimed at.
+    throttle.forget(by_email)
     login(request, user)
     return session_for(user)
 

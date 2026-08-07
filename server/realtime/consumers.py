@@ -11,6 +11,22 @@ NOT_SIGNED_IN = 4401
 NOT_ALLOWED = 4403
 
 
+class HealthConsumer(AsyncJsonWebsocketConsumer):
+    """Answers once so a probe can time the round trip, then hangs up.
+
+    No session and no group, because it carries nothing worth protecting. It
+    closes after replying so it cannot be held open, which is the only thing an
+    endpoint this open could be used for.
+    """
+
+    async def connect(self):
+        await self.accept()
+
+    async def receive_json(self, content, **kwargs):
+        await self.send_json({"type": "echo", "payload": content})
+        await self.close()
+
+
 class WorkspaceConsumer(AsyncJsonWebsocketConsumer):
     """Watches one workspace on behalf of one person.
 
