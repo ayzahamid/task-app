@@ -1,0 +1,48 @@
+[project]
+name = "taskapp-server"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "django>=5.2,<6.0",
+    "django-ninja>=1.4",
+    "channels>=4.2",
+    "channels-redis>=4.2",
+    "psycopg[binary]>=3.2",
+    "redis>=5.2",
+    "uvicorn[standard]>=0.34",
+    "uuid6>=2024.7.10",
+    "argon2-cffi>=23.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "pytest-asyncio>=0.25",
+    "model-bakery>=1.20",
+    "ruff>=0.9",
+]
+
+[tool.setuptools]
+# The source is not packaged. It runs from the working directory, so installing
+# this project means installing its dependencies and nothing else. That lets the
+# Docker layer build from pyproject alone and stay cached.
+packages = []
+
+[tool.ruff]
+target-version = "py313"
+line-length = 96
+exclude = ["**/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ", "RUF"]
+ignore = ["RUF012"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "kernel", "api", "realtime", "domains"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "core.settings"
+python_files = ["test_*.py"]
+addopts = "--reuse-db --strict-markers -q"
+asyncio_mode = "auto"

@@ -1,0 +1,29 @@
+from django.core.cache import cache
+from django.db import connection
+from ninja import Router
+
+router = Router()
+
+
+def probe(check) -> str:
+    try:
+        check()
+    except Exception as exc:
+        return f"down: {type(exc).__name__}"
+    return "up"
+
+
+def touch_database() -> None:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+
+
+def touch_redis() -> None:
+    cache.set("health", "1", 5)
+    cache.get("health")
+
+
+@router.get("", url_name="health")
+def health(request):
+    parts = {"database": probe(touch_database), "redis": probe(touch_redis)}
+    return {"ok": all(value == "up" for value in parts.values()), **parts}
