@@ -4,6 +4,7 @@ from api.auth import router as auth_router
 from api.health import router as health_router
 from api.orgs import router as orgs_router
 from api.security import django_auth
+from api.tasks import router as tasks_router
 from api.workspaces import router as workspaces_router
 from shared.errors import DomainError
 
@@ -22,3 +23,4 @@ api.add_router("/health", health_router, tags=["system"])
 api.add_router("/auth", auth_router, tags=["auth"])
 api.add_router("/orgs", orgs_router, tags=["orgs"])
 api.add_router("/orgs", workspaces_router, tags=["workspaces"])
+api.add_router("/orgs", tasks_router, tags=["tasks"])

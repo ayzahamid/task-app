@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { TaskList } from '@/components/tasks/task-list';
 import { WorkflowView } from '@/components/workspace/workflow-view';
 import { Badge } from '@/components/ui/badge';
 import { read } from '@/lib/server-api';
 import { requireMembership } from '@/lib/session';
-import type { Workflow, Workspace } from '@/lib/types';
+import type { Member, Task, Workflow, Workspace } from '@/lib/types';
 
 type Params = Promise<{ slug: string; key: string }>;
 
@@ -16,8 +17,12 @@ export default async function WorkspacePage({ params }: { params: Params }) {
   const workspace = await read<Workspace>(`/orgs/${slug}/workspaces/${key}`);
   if (!workspace) notFound();
 
-  const workflow = await read<Workflow>(`/orgs/${slug}/workspaces/${key}/workflow`);
-  if (!workflow) throw new Error(`Could not load the workflow for ${key}`);
+  const [workflow, taskList, members] = await Promise.all([
+    read<Workflow>(`/orgs/${slug}/workspaces/${key}/workflow`),
+    read<Task[]>(`/orgs/${slug}/workspaces/${key}/tasks`),
+    read<Member[]>(`/orgs/${slug}/members`),
+  ]);
+  if (!workflow || !taskList || !members) throw new Error(`Could not load ${key}`);
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
@@ -41,12 +46,23 @@ export default async function WorkspacePage({ params }: { params: Params }) {
         ) : null}
       </header>
 
-      <WorkflowView workflow={workflow} />
+      <TaskList
+        slug={slug}
+        workspace={workspace.key}
+        tasks={taskList}
+        states={workflow.states}
+        members={members}
+      />
 
-      <p className="mt-8 text-muted-foreground">
-        Tasks come next. They will take their key from this workspace, so the first one here
-        is {workspace.key}-1.
-      </p>
+      <details className="mt-4">
+        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+          Workflow rules
+        </summary>
+        <div className="mt-2">
+          <WorkflowView workflow={workflow} />
+        </div>
+      </details>
+
     </main>
   );
 }

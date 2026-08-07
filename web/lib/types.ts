@@ -71,3 +71,31 @@ export type Workflow = {
   states: WorkflowState[];
   transitions: Transition[];
 };
+
+export type StateBrief = {
+  id: string;
+  name: string;
+  kind: StateKind;
+  color: string;
+};
+
+export type Task = {
+  id: string;
+  key: string;
+  title: string;
+  description: string;
+  parent_id: string | null;
+  depth: number;
+  path: string;
+  state: StateBrief;
+  state_kind: StateKind;
+  is_complete: boolean;
+  completed_at: string | null;
+  priority: number;
+  start_date: string | null;
+  due_date: string | null;
+  assignee: Member | null;
+  open_descendant_count: number;
+  total_descendant_count: number;
+  version: number;
+};

@@ -64,3 +64,36 @@ export async function createWorkspace(_: FormState, form: FormData): Promise<For
     key: field(form, 'key'),
   });
 }
+
+export async function createTask(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  const key = field(form, 'workspace');
+
+  return run(slug, `/orgs/${slug}/workspaces/${key}/tasks`, 'POST', {
+    title: field(form, 'title'),
+    parent_key: field(form, 'parent') || null,
+  });
+}
+
+export async function moveTask(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  const key = field(form, 'workspace');
+
+  return run(slug, `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}/state`, 'POST', {
+    state_id: field(form, 'state'),
+  });
+}
+
+export async function assignTask(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  const key = field(form, 'workspace');
+  // The select needs a real value for the empty option, so it sends "none".
+  const member = field(form, 'member');
+
+  return run(
+    slug,
+    `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}/assignee`,
+    'POST',
+    { assignee_id: member && member !== 'none' ? member : null },
+  );
+}

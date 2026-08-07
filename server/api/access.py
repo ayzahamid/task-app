@@ -1,5 +1,7 @@
 from domains.identity.models import OrgMember
 from domains.identity.queries import membership_in
+from domains.workspaces.models import Workspace
+from domains.workspaces.queries import workspace_by_key
 from shared.errors import NotAllowed, NotFound
 
 
@@ -20,3 +22,12 @@ def require_role(request, slug: str, role: str) -> OrgMember:
     if not member.at_least(role):
         raise NotAllowed("You do not have permission to do that here.")
     return member
+
+
+def current_workspace(request, slug: str, key: str) -> tuple[Workspace, OrgMember]:
+    """The workspace in the URL, and the caller's standing in its organisation."""
+    member = current_member(request, slug)
+    workspace = workspace_by_key(member.org, key)
+    if workspace is None:
+        raise NotFound("No such workspace.")
+    return workspace, member
