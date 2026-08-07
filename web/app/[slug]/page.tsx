@@ -3,21 +3,29 @@ import Link from 'next/link';
 import { signOut } from '@/app/(auth)/actions';
 import { InvitePanel } from '@/components/org/invite-panel';
 import { MemberList } from '@/components/org/member-list';
+import { WorkspaceList } from '@/components/workspace/workspace-list';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { read } from '@/lib/server-api';
 import { requireMembership } from '@/lib/session';
-import type { Invite, Member } from '@/lib/types';
+import type { Invite, Member, Workspace } from '@/lib/types';
 
 export default async function OrgPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { session, membership } = await requireMembership(slug);
   const canManage = membership.role === 'owner' || membership.role === 'admin';
 
-  const [members, invites] = await Promise.all([
+  const [workspaces, members, invites] = await Promise.all([
+    read<Workspace[]>(`/orgs/${slug}/workspaces`),
     read<Member[]>(`/orgs/${slug}/members`),
     canManage ? read<Invite[]>(`/orgs/${slug}/invites`) : Promise.resolve([]),
   ]);
+
+  // An empty list and a failed request look identical once rendered, so a
+  // failure has to say so rather than quietly showing nothing.
+  if (!workspaces || !members || !invites) {
+    throw new Error(`Could not load ${membership.org.slug}`);
+  }
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
@@ -45,18 +53,16 @@ export default async function OrgPage({ params }: { params: Promise<{ slug: stri
       </header>
 
       <div className="space-y-4">
+        <WorkspaceList slug={slug} workspaces={workspaces} canManage={canManage} />
         <MemberList
           slug={slug}
-          members={members ?? []}
+          members={members}
           viewerId={session.user.id}
           canManage={canManage}
         />
-        {canManage ? <InvitePanel slug={slug} invites={invites ?? []} /> : null}
+        {canManage ? <InvitePanel slug={slug} invites={invites} /> : null}
       </div>
 
-      <p className="mt-8 text-muted-foreground">
-        Workspaces and tasks come next. This is the identity layer only.
-      </p>
     </main>
   );
 }

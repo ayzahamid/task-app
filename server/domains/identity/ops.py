@@ -173,6 +173,11 @@ def redeem_invite(*, user: User, raw_code: str) -> OrgMember:
     if invite.is_exhausted:
         raise Conflict("That invite has been used up.")
 
+    # An invite sent to one person belongs to that person. A code read out to a
+    # room has no address and stays open to whoever hears it.
+    if invite.email and invite.email != user.email:
+        raise Conflict("That invite was sent to a different email address.")
+
     existing = OrgMember.objects.filter(org=invite.org, user=user).first()
     if existing and existing.is_active:
         raise Conflict("You are already a member of that organisation.")

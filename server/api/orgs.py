@@ -6,8 +6,8 @@ from ninja import Router, Schema, Status
 from api.deps import current_member, require_role
 from api.schemas import MemberOut
 from domains.identity import ops
-from domains.identity.models import InviteCode, OrgMember, OrgRole
-from domains.identity.queries import invites_for, members_of
+from domains.identity.models import OrgRole
+from domains.identity.queries import invite_by_id, invites_for, member_by_id, members_of
 from kernel.errors import NotFound
 
 router = Router()
@@ -45,7 +45,7 @@ def list_members(request, slug: str):
 @router.patch("/{slug}/members/{member_id}", response=MemberOut)
 def set_role(request, slug: str, member_id: UUID, payload: RoleIn):
     actor = current_member(request, slug)
-    target = OrgMember.objects.active().filter(org=actor.org, id=member_id).first()
+    target = member_by_id(actor.org, member_id)
     if target is None:
         raise NotFound("No such member.")
     return ops.change_role(actor=actor, member=target, role=payload.role)
@@ -54,7 +54,7 @@ def set_role(request, slug: str, member_id: UUID, payload: RoleIn):
 @router.delete("/{slug}/members/{member_id}", response={204: None})
 def remove_member(request, slug: str, member_id: UUID):
     actor = current_member(request, slug)
-    target = OrgMember.objects.active().filter(org=actor.org, id=member_id).first()
+    target = member_by_id(actor.org, member_id)
     if target is None:
         raise NotFound("No such member.")
     ops.deactivate_member(actor=actor, member=target)
@@ -83,7 +83,7 @@ def create_invite(request, slug: str, payload: InviteIn):
 @router.post("/{slug}/invites/{invite_id}/revoke", response=InviteOut)
 def revoke_invite(request, slug: str, invite_id: UUID):
     member = current_member(request, slug)
-    invite = InviteCode.objects.filter(org=member.org, id=invite_id).first()
+    invite = invite_by_id(member.org, invite_id)
     if invite is None:
         raise NotFound("No such invite.")
     return ops.revoke_invite(actor=member, invite=invite)

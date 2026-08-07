@@ -56,3 +56,11 @@ export async function removeMember(_: FormState, form: FormData): Promise<FormSt
   if (!state.error && field(form, 'self') === 'true') redirect('/');
   return state;
 }
+
+export async function createWorkspace(_: FormState, form: FormData): Promise<FormState> {
+  const slug = field(form, 'slug');
+  return run(slug, `/orgs/${slug}/workspaces`, 'POST', {
+    name: field(form, 'name'),
+    key: field(form, 'key'),
+  });
+}

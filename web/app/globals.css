@@ -5,43 +5,43 @@
 @custom-variant dark (&:is(.dark *));
 
 /* One naming system, shadcn's, so every generated component works untouched.
-   Dark is what the app actually ships as: the root element carries `dark`, and
-   these light values are what a theme toggle would switch back to. */
+   Light is what the app ships as. The dark block below is kept whole so a
+   toggle is a class on the root element rather than a rewrite. */
 :root {
-  --background: #ffffff;
-  --foreground: #0f0f0f;
+  --background: #e9edf5;
+  --foreground: #141a24;
 
-  --card: #fafafa;
-  --card-foreground: #0f0f0f;
+  --card: #ffffff;
+  --card-foreground: #141a24;
   --popover: #ffffff;
-  --popover-foreground: #0f0f0f;
+  --popover-foreground: #141a24;
 
-  --primary: #0f0f0f;
+  --primary: #141a24;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f4;
-  --secondary-foreground: #0f0f0f;
+  --secondary: #eef1f7;
+  --secondary-foreground: #141a24;
 
-  --muted: #f4f4f4;
-  --muted-foreground: #5c5c5c;
-  --accent: #f0f0f0;
-  --accent-foreground: #0f0f0f;
+  --muted: #f2f5fa;
+  --muted-foreground: #5c6982;
+  --accent: #f2f5fa;
+  --accent-foreground: #141a24;
 
-  --destructive: #d5343a;
-  --border: #e6e6e6;
-  --input: #e6e6e6;
-  --ring: #0068d6;
+  --destructive: #cf3b41;
+  --border: #e3e8f1;
+  --input: #dde4ef;
+  --ring: #2f6df5;
 
-  --state-backlog: #767676;
-  --state-active: #0068d6;
-  --state-blocked: #b56a00;
-  --state-done: #1a8a45;
-  --state-cancelled: #8a8a8a;
+  --state-backlog: #8b98a9;
+  --state-active: #2f6df5;
+  --state-blocked: #b0700c;
+  --state-done: #12925a;
+  --state-cancelled: #98a3b3;
 
-  --priority-0: #d5343a;
-  --priority-1: #b56a00;
-  --priority-2: #767676;
-  --priority-3: #8a8a8a;
-  --priority-4: #a3a3a3;
+  --priority-0: #cf3b41;
+  --priority-1: #b0700c;
+  --priority-2: #5c6982;
+  --priority-3: #7a869a;
+  --priority-4: #98a3b3;
 
   /* Sharp on purpose. Nothing in this app is rounder than 8px. */
   --radius: 4px;
@@ -130,34 +130,6 @@
   /* The dense grid works off one row height. */
   --spacing-row: 34px;
   --spacing-rail: 48px;
-}
-
-/* Signing in happens before you are inside the product, so it is light and
-   cool rather than the near black the app itself runs in. Redefining the same
-   tokens means every shadcn component follows without knowing about it. */
-.auth-theme {
-  --background: #e9edf5;
-  --foreground: #141a24;
-
-  --card: #ffffff;
-  --card-foreground: #141a24;
-  --popover: #ffffff;
-  --popover-foreground: #141a24;
-
-  --primary: #141a24;
-  --primary-foreground: #ffffff;
-  --secondary: #eef1f7;
-  --secondary-foreground: #141a24;
-
-  --muted: #f2f5fa;
-  --muted-foreground: #5c6982;
-  --accent: #f2f5fa;
-  --accent-foreground: #141a24;
-
-  --destructive: #cf3b41;
-  --border: #e3e8f1;
-  --input: #dde4ef;
-  --ring: #2f6df5;
 }
 
 @layer base {

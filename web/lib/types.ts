@@ -42,3 +42,32 @@ export type Invite = {
   revoked_at: string | null;
   is_usable: boolean;
 };
+
+export type Workspace = {
+  id: string;
+  name: string;
+  key: string;
+  description: string;
+};
+
+export type StateKind = 'backlog' | 'active' | 'blocked' | 'done' | 'cancelled';
+
+export type WorkflowState = {
+  id: string;
+  name: string;
+  kind: StateKind;
+  color: string;
+  position: number;
+  is_initial: boolean;
+};
+
+export type Transition = {
+  id: string;
+  from_state_id: string;
+  to_state_id: string;
+};
+
+export type Workflow = {
+  states: WorkflowState[];
+  transitions: Transition[];
+};

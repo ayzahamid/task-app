@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db.models import QuerySet
 
 from domains.identity.models import InviteCode, OrgMember
@@ -20,5 +22,15 @@ def members_of(org) -> QuerySet[OrgMember]:
     return OrgMember.objects.active().filter(org=org).select_related("user")
 
 
+def member_by_id(org, member_id: UUID) -> OrgMember | None:
+    return (
+        OrgMember.objects.active().filter(org=org, id=member_id).select_related("user").first()
+    )
+
+
 def invites_for(org) -> QuerySet[InviteCode]:
     return InviteCode.objects.filter(org=org).select_related("created_by__user")
+
+
+def invite_by_id(org, invite_id: UUID) -> InviteCode | None:
+    return InviteCode.objects.filter(org=org, id=invite_id).first()

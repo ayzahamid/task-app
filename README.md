@@ -26,6 +26,26 @@ Create an account and you get an organisation. Invite people from the
 organisation page, either by email or with a code you read out. Invite emails
 land in mailpit.
 
+To skip ahead to a populated one:
+
+```
+just seed
+```
+
+That loads Riverbank Studio with five people and two workspaces. Everybody
+signs in with `riverbank-demo-42`.
+
+| | |
+|---|---|
+| `nadia@riverbank.test` | owner |
+| `felix@riverbank.test` | admin |
+| `ines@riverbank.test` | member |
+| `kwame@riverbank.test` | member |
+| `sofia@riverbank.test` | guest |
+
+Sign in as two of them in different browsers to see the roles differ. `just
+seed --reset` rebuilds it.
+
 ```
 just logs api     tail one service
 just test         backend suite
@@ -90,3 +110,7 @@ would move it onto a queue.
 | One kind of invite | a code is a code whether you read it out or email it. Giving an address only changes the delivery and narrows it to a single use |
 | Invite codes stored in the clear | the point is that you can say one out loud. What limits the damage is expiry, a use count and revocation, not secrecy |
 | A non member gets 404, not 403 | 403 would confirm that an organisation exists to somebody outside it |
+| An invite with an address is for that address | a code read out to a room stays open to whoever hears it, but one sent to a person belongs to them |
+| Legal moves between states are rows | which moves a workflow allows is data a team edits, not conditions in the code. Backlog to Done is missing on purpose |
+| An archived workspace keeps its key | `ENG-142` has to keep meaning one task forever, which it would not if `ENG` could be handed to a new workspace |
+| A typed key clashes, a derived key shifts | getting your own key wrong is worth an error. Two workspaces both called Engineering is not |

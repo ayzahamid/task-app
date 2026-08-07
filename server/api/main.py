@@ -4,6 +4,7 @@ from api.auth import router as auth_router
 from api.health import router as health_router
 from api.orgs import router as orgs_router
 from api.security import django_auth
+from api.workspaces import router as workspaces_router
 from kernel.errors import DomainError
 
 # Session cookies travel on their own, so every write also has to carry a CSRF
@@ -20,3 +21,4 @@ def on_domain_error(request, exc: DomainError):
 api.add_router("/health", health_router, tags=["system"])
 api.add_router("/auth", auth_router, tags=["auth"])
 api.add_router("/orgs", orgs_router, tags=["orgs"])
+api.add_router("/orgs", workspaces_router, tags=["workspaces"])

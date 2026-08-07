@@ -180,7 +180,8 @@ class InviteCode(Record):
     code = models.CharField(max_length=24, unique=True)
     role = models.CharField(max_length=16, choices=OrgRole.choices, default=OrgRole.MEMBER)
     # Set when the code was emailed to one person rather than made to be shared.
-    # It records who it went to; it does not restrict who can redeem it.
+    # Only that address can redeem it; a blank one is open to anybody with the
+    # code.
     email = models.EmailField(blank=True)
     max_uses = models.PositiveIntegerField(default=25)
     use_count = models.PositiveIntegerField(default=0)

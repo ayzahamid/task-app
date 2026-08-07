@@ -133,3 +133,45 @@ def test_the_api_reports_the_address_and_the_single_use_back(sign_in, owner):
     assert response.status_code == 201
     assert response.json()["email"] == "grace@example.test"
     assert response.json()["max_uses"] == 1
+
+
+class TestAnAddressedInviteBelongsToThatPerson:
+    def test_somebody_else_cannot_redeem_it(self, on_commit, owner, make_user):
+        with on_commit():
+            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+
+        mallory = make_user(email="mallory@example.test")
+
+        with pytest.raises(Conflict, match="different email address"):
+            ops.redeem_invite(user=mallory, raw_code=invite.code)
+
+    def test_the_person_it_was_sent_to_can(self, on_commit, owner, make_user):
+        with on_commit():
+            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+
+        member = ops.redeem_invite(
+            user=make_user(email="grace@example.test"), raw_code=invite.code
+        )
+
+        assert member.org == owner.org
+
+    def test_a_shareable_code_stays_open_to_anybody(self, owner, make_user):
+        invite = ops.issue_invite(actor=owner)
+
+        member = ops.redeem_invite(
+            user=make_user(email="anyone@example.test"), raw_code=invite.code
+        )
+
+        assert member.org == owner.org
+
+    def test_a_failed_attempt_does_not_burn_a_use(self, on_commit, owner, make_user):
+        with on_commit():
+            invite = ops.issue_invite(actor=owner, email="grace@example.test")
+
+        mallory = make_user(email="mallory@example.test")
+
+        with pytest.raises(Conflict):
+            ops.redeem_invite(user=mallory, raw_code=invite.code)
+
+        invite.refresh_from_db()
+        assert invite.use_count == 0

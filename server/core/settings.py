@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "channels",
     "kernel",
     "domains.identity",
+    "domains.workspaces",
     "realtime",
 ]
 
