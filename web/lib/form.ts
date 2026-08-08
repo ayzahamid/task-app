@@ -9,10 +9,16 @@ export type FormState = {
   sent?: string;
   /** Set when the error belongs to one input rather than the form. */
   field?: string;
+  /** Form field values to preserve when validation fails */
+  values?: Record<string, string>;
 };
 
 export const idle: FormState = { error: null };
 
 export function fieldError(state: FormState, name: string): string | undefined {
   return state.field === name ? (state.error ?? undefined) : undefined;
+}
+
+export function fieldValue(state: FormState, name: string): string | undefined {
+  return state.values?.[name];
 }

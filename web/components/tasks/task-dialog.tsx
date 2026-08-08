@@ -18,7 +18,7 @@ import {
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { fieldError, idle } from '@/lib/form';
+import { fieldError, fieldValue, idle } from '@/lib/form';
 import type { Member, WorkflowState } from '@/lib/types';
 
 function Save({ label }: { label: string }) {
@@ -84,6 +84,7 @@ export function TaskDialog({
                 id="title"
                 name="title"
                 placeholder="What needs doing"
+                defaultValue={fieldValue(state, 'title')}
                 autoFocus
                 required
               />
@@ -96,6 +97,7 @@ export function TaskDialog({
                 id="description"
                 name="description"
                 rows={3}
+                defaultValue={fieldValue(state, 'description')}
                 placeholder="Anything worth knowing before starting"
               />
             </Field>
@@ -118,12 +120,12 @@ export function TaskDialog({
 
               <Field>
                 <FieldLabel htmlFor="start_date">Starts</FieldLabel>
-                <Input id="start_date" name="start_date" type="date" />
+                <Input id="start_date" name="start_date" type="date" defaultValue={fieldValue(state, 'start_date')} />
               </Field>
 
               <Field data-invalid={Boolean(fieldError(state, 'due_date'))}>
                 <FieldLabel htmlFor="due_date">Due</FieldLabel>
-                <Input id="due_date" name="due_date" type="date" />
+                <Input id="due_date" name="due_date" type="date" defaultValue={fieldValue(state, 'due_date')} />
                 <FieldError>{fieldError(state, 'due_date')}</FieldError>
               </Field>
             </div>

@@ -5,7 +5,7 @@ import { useActionState } from 'react';
 import { signUp } from '@/app/(auth)/actions';
 import { AuthShell, FormError, Submit } from '@/components/auth/shell';
 import { TextField } from '@/components/form/text-field';
-import { fieldError, idle } from '@/lib/form';
+import { fieldError, fieldValue, idle } from '@/lib/form';
 
 export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
   const [state, dispatch] = useActionState(signUp, idle);
@@ -30,6 +30,7 @@ export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
           label="Organisation"
           name="org_name"
           placeholder="Acme"
+          defaultValue={fieldValue(state, 'org_name')}
           required
           error={fieldError(state, 'org_name')}
         />
@@ -38,6 +39,7 @@ export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
           name="display_name"
           autoComplete="name"
           placeholder="Ada Lovelace"
+          defaultValue={fieldValue(state, 'display_name')}
           error={fieldError(state, 'display_name')}
         />
         <TextField
@@ -45,6 +47,7 @@ export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
           name="email"
           type="email"
           autoComplete="email"
+          defaultValue={fieldValue(state, 'email')}
           required
           error={fieldError(state, 'email')}
         />
@@ -53,6 +56,7 @@ export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
           name="password"
           type="password"
           autoComplete="new-password"
+          defaultValue={fieldValue(state, 'password')}
           required
           hint="At least 10 characters."
           error={fieldError(state, 'password')}

@@ -10,14 +10,27 @@ function field(form: FormData, name: string): string {
   return String(form.get(name) ?? '');
 }
 
+function formValues(form: FormData): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [key, value] of form.entries()) {
+    if (typeof value === 'string') {
+      values[key] = value;
+    }
+  }
+  return values;
+}
+
 async function run(
   slug: string,
   path: string,
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body?: unknown,
+  form?: FormData,
 ): Promise<FormState> {
   const result = await write(path, method, body);
-  if (!result.ok) return { error: result.error.message };
+  if (!result.ok) {
+    return { error: result.error.message, field: result.error.field, values: form ? formValues(form) : undefined };
+  }
 
   // 'layout' rather than the bare path. Without it only /acme itself is
   // refreshed, and every page that actually shows this data lives underneath
@@ -37,7 +50,7 @@ export async function createInvite(_: FormState, form: FormData): Promise<FormSt
     restricted,
     // Only the ticked boxes come through, and only when limiting is on.
     workspace_keys: restricted ? form.getAll('workspaces').map(String) : [],
-  });
+  }, form);
 
   // An address means it was emailed, which the form says out loud.
   return state.error || !email ? state : { error: null, sent: email };
@@ -45,19 +58,19 @@ export async function createInvite(_: FormState, form: FormData): Promise<FormSt
 
 export async function revokeInvite(_: FormState, form: FormData): Promise<FormState> {
   const slug = field(form, 'slug');
-  return run(slug, `/orgs/${slug}/invites/${field(form, 'id')}/revoke`, 'POST');
+  return run(slug, `/orgs/${slug}/invites/${field(form, 'id')}/revoke`, 'POST', undefined, form);
 }
 
 export async function setRole(_: FormState, form: FormData): Promise<FormState> {
   const slug = field(form, 'slug');
   return run(slug, `/orgs/${slug}/members/${field(form, 'id')}`, 'PATCH', {
     role: field(form, 'role'),
-  });
+  }, form);
 }
 
 export async function removeMember(_: FormState, form: FormData): Promise<FormState> {
   const slug = field(form, 'slug');
-  const state = await run(slug, `/orgs/${slug}/members/${field(form, 'id')}`, 'DELETE');
+  const state = await run(slug, `/orgs/${slug}/members/${field(form, 'id')}`, 'DELETE', undefined, form);
 
   // Leaving means this organisation is no longer yours to look at.
   if (!state.error && field(form, 'self') === 'true') redirect('/');
@@ -69,7 +82,7 @@ export async function createWorkspace(_: FormState, form: FormData): Promise<For
   return run(slug, `/orgs/${slug}/workspaces`, 'POST', {
     name: field(form, 'name'),
     key: field(form, 'key'),
-  });
+  }, form);
 }
 
 export async function createTask(_: FormState, form: FormData): Promise<FormState> {
@@ -79,7 +92,7 @@ export async function createTask(_: FormState, form: FormData): Promise<FormStat
   return run(slug, `/orgs/${slug}/workspaces/${key}/tasks`, 'POST', {
     title: field(form, 'title'),
     parent_key: field(form, 'parent') || null,
-  });
+  }, form);
 }
 
 export async function moveTask(_: FormState, form: FormData): Promise<FormState> {
@@ -93,6 +106,7 @@ export async function moveTask(_: FormState, form: FormData): Promise<FormState>
     {
       state_id: field(form, 'state'),
     },
+    form,
   );
 }
 
@@ -107,6 +121,7 @@ export async function assignTask(_: FormState, form: FormData): Promise<FormStat
     `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}/assignee`,
     'POST',
     { assignee_id: member && member !== 'none' ? member : null },
+    form,
   );
 }
 
@@ -133,12 +148,12 @@ export async function saveTask(_: FormState, form: FormData): Promise<FormState>
     const saved = await run(slug, `${base}/${task}`, 'PATCH', {
       ...body,
       clear_dates: !body.start_date && !body.due_date,
-    });
+    }, form);
     if (saved.error) return saved;
 
     return run(slug, `${base}/${task}/assignee`, 'POST', {
       assignee_id: assigneeOf(form),
-    });
+    }, form);
   }
 
   return run(slug, base, 'POST', {
@@ -146,7 +161,7 @@ export async function saveTask(_: FormState, form: FormData): Promise<FormState>
     parent_key: field(form, 'parent') || null,
     assignee_id: assigneeOf(form),
     state_id: field(form, 'state') || null,
-  });
+  }, form);
 }
 
 function assigneeOf(form: FormData): string | null {
@@ -163,6 +178,8 @@ export async function deleteTask(_: FormState, form: FormData): Promise<FormStat
     slug,
     `/orgs/${slug}/workspaces/${key}/tasks/${field(form, 'task')}?promote_children=${promote}`,
     'DELETE',
+    undefined,
+    form,
   );
 }
 
@@ -175,17 +192,17 @@ function commentPath(form: FormData): string {
 export async function postComment(_: FormState, form: FormData): Promise<FormState> {
   return run(field(form, 'slug'), commentPath(form), 'POST', {
     body: field(form, 'body'),
-  });
+  }, form);
 }
 
 export async function editComment(_: FormState, form: FormData): Promise<FormState> {
   return run(field(form, 'slug'), `${commentPath(form)}/${field(form, 'comment')}`, 'PATCH', {
     body: field(form, 'body'),
-  });
+  }, form);
 }
 
 export async function deleteComment(_: FormState, form: FormData): Promise<FormState> {
-  return run(field(form, 'slug'), `${commentPath(form)}/${field(form, 'comment')}`, 'DELETE');
+  return run(field(form, 'slug'), `${commentPath(form)}/${field(form, 'comment')}`, 'DELETE', undefined, form);
 }
 
 function workflowPath(form: FormData): string {
@@ -198,7 +215,7 @@ export async function addState(_: FormState, form: FormData): Promise<FormState>
     name: field(form, 'name'),
     kind: field(form, 'kind') || 'backlog',
     color: field(form, 'color') || '#8b98a9',
-  });
+  }, form);
 }
 
 export async function updateState(_: FormState, form: FormData): Promise<FormState> {
@@ -213,6 +230,7 @@ export async function updateState(_: FormState, form: FormData): Promise<FormSta
     `${workflowPath(form)}/states/${field(form, 'state')}`,
     'PATCH',
     body,
+    form,
   );
 }
 
@@ -221,6 +239,8 @@ export async function removeState(_: FormState, form: FormData): Promise<FormSta
     field(form, 'slug'),
     `${workflowPath(form)}/states/${field(form, 'state')}`,
     'DELETE',
+    undefined,
+    form,
   );
 }
 
@@ -231,13 +251,13 @@ export async function setMove(_: FormState, form: FormData): Promise<FormState> 
 
   // A transition either exists or it does not, so the id decides the verb.
   if (existing) {
-    return run(slug, `${base}/transitions/${existing}`, 'DELETE');
+    return run(slug, `${base}/transitions/${existing}`, 'DELETE', undefined, form);
   }
 
   return run(slug, `${base}/transitions`, 'POST', {
     from_state_id: field(form, 'from'),
     to_state_id: field(form, 'to'),
-  });
+  }, form);
 }
 
 export async function setAccess(_: FormState, form: FormData): Promise<FormState> {
@@ -247,10 +267,10 @@ export async function setAccess(_: FormState, form: FormData): Promise<FormState
   return run(slug, `/orgs/${slug}/members/${field(form, 'id')}/access`, 'PUT', {
     restricted,
     workspace_keys: restricted ? form.getAll('workspaces').map(String) : [],
-  });
+  }, form);
 }
 
 export async function renameOrg(_: FormState, form: FormData): Promise<FormState> {
   const slug = field(form, 'slug');
-  return run(slug, `/orgs/${slug}`, 'PATCH', { name: field(form, 'name') });
+  return run(slug, `/orgs/${slug}`, 'PATCH', { name: field(form, 'name') }, form);
 }

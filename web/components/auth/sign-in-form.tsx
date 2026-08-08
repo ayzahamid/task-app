@@ -6,7 +6,7 @@ import { useActionState } from 'react';
 import { signIn } from '@/app/(auth)/actions';
 import { AuthShell, FormError, Submit } from '@/components/auth/shell';
 import { TextField } from '@/components/form/text-field';
-import { fieldError, idle } from '@/lib/form';
+import { fieldError, fieldValue, idle } from '@/lib/form';
 
 export function SignInForm({ inviteCode }: { inviteCode?: string }) {
   const [state, dispatch] = useActionState(signIn, idle);
@@ -32,6 +32,7 @@ export function SignInForm({ inviteCode }: { inviteCode?: string }) {
           name="email"
           type="email"
           autoComplete="email"
+          defaultValue={fieldValue(state, 'email')}
           required
           error={fieldError(state, 'email')}
         />
@@ -40,6 +41,7 @@ export function SignInForm({ inviteCode }: { inviteCode?: string }) {
           name="password"
           type="password"
           autoComplete="current-password"
+          defaultValue={fieldValue(state, 'password')}
           required
           error={fieldError(state, 'password')}
           action={

@@ -1,5 +1,3 @@
-set dollar := true
-
 default:
     @just --list --unsorted
 
