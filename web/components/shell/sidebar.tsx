@@ -66,27 +66,57 @@ type Props = {
   canManage: boolean;
 };
 
+/** The organisation, as a link when there is somewhere to go and plain when not. */
+function OrgHeader({
+  org,
+  slug,
+  workspaceCount,
+  href,
+}: {
+  org: Membership['org'];
+  slug: string;
+  workspaceCount: number;
+  href?: string;
+}) {
+  const body = (
+    <>
+      <OrgMark name={org.name} slug={slug} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate leading-tight font-medium">{org.name}</span>
+        <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+          {workspaceCount === 1 ? '1 workspace' : `${workspaceCount} workspaces`}
+        </span>
+      </span>
+    </>
+  );
+
+  const shell = 'flex h-12 shrink-0 items-center gap-2 border-b px-3';
+
+  if (!href) return <div className={shell}>{body}</div>;
+
+  return (
+    <Link href={href} className={`${shell} hover:bg-accent`}>
+      {body}
+    </Link>
+  );
+}
+
 export function Sidebar({ membership, memberships, workspaces, user, canManage }: Props) {
   const pathname = usePathname();
   const slug = membership.org.slug;
+  // The organisation itself is the owner's. An admin runs the work inside it,
+  // so they are not offered a page that would turn them away.
+  const isOwner = membership.role === 'owner';
   const elsewhere = memberships.filter((other) => other.org.slug !== slug);
 
   return (
     <aside className="flex w-58 shrink-0 flex-col border-r bg-card">
-      <Link
-        href={`/${slug}/settings`}
-        className="flex h-12 shrink-0 items-center gap-2 border-b px-3 hover:bg-accent"
-      >
-        <OrgMark name={membership.org.name} slug={slug} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate leading-tight font-medium">
-            {membership.org.name}
-          </span>
-          <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-            {workspaces.length === 1 ? '1 workspace' : `${workspaces.length} workspaces`}
-          </span>
-        </span>
-      </Link>
+      <OrgHeader
+        org={membership.org}
+        slug={slug}
+        workspaceCount={workspaces.length}
+        href={isOwner ? `/${slug}/settings` : undefined}
+      />
 
       <nav className="min-h-0 flex-1 overflow-y-auto pb-4">
         <SectionLabel>Views</SectionLabel>
@@ -129,13 +159,15 @@ export function Sidebar({ membership, memberships, workspaces, user, canManage }
         >
           People
         </NavLink>
-        <NavLink
-          href={`/${slug}/settings`}
-          active={pathname === `/${slug}/settings`}
-          icon={<Cog />}
-        >
-          Settings
-        </NavLink>
+        {isOwner ? (
+          <NavLink
+            href={`/${slug}/settings`}
+            active={pathname === `/${slug}/settings`}
+            icon={<Cog />}
+          >
+            Settings
+          </NavLink>
+        ) : null}
 
         {elsewhere.length > 0 ? (
           <>

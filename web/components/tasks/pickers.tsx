@@ -124,11 +124,18 @@ export function AssigneePicker({
   size = 'sm',
   ghost,
   emptyLabel = 'Unassigned',
-}: Common & { members: Member[]; emptyLabel?: string }) {
+  current,
+}: Common & { members: Member[]; emptyLabel?: string; current?: Member | null }) {
   const saving = useSaving();
+
+  // Whoever holds this task, even if they are no longer somebody it could be
+  // handed to. Without them the trigger has no label and shows a raw id.
+  const listed = current && !members.some((m) => m.id === current.id) ? [current] : [];
+  const shown = [...members, ...listed];
+
   const options = [
     { value: UNASSIGNED, label: emptyLabel },
-    ...members.map((member) => ({ value: member.id, label: member.user.display_name })),
+    ...shown.map((member) => ({ value: member.id, label: member.user.display_name })),
   ];
 
   return (
@@ -145,7 +152,7 @@ export function AssigneePicker({
         <SelectItem value={UNASSIGNED}>
           <span className="text-muted-foreground">{emptyLabel}</span>
         </SelectItem>
-        {members.map((member) => (
+        {shown.map((member) => (
           <SelectItem key={member.id} value={member.id}>
             <span className="flex items-center gap-2">
               <MemberAvatar user={member.user} className="size-4" />
@@ -158,7 +165,7 @@ export function AssigneePicker({
   );
 }
 
-export function PriorityPicker({ name, value, onChange, className, size = 'sm' }: Common) {
+export function PriorityPicker({ name, value, onChange, className, size = 'sm', ghost }: Common) {
   const saving = useSaving();
 
   return (
@@ -168,7 +175,7 @@ export function PriorityPicker({ name, value, onChange, className, size = 'sm' }
       value={value}
       onValueChange={(next) => onChange?.(next ?? '')}
     >
-      <SelectTrigger size={size} className={cn(className, saving)}>
+      <SelectTrigger size={size} className={triggerClasses(ghost, cn(className, saving))}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

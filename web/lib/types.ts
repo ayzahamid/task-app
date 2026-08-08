@@ -39,6 +39,9 @@ export type Session = {
   memberships: Membership[];
 };
 
+/** A session, plus which organisation the invite just let them into. */
+export type Joined = Session & { joined_slug: string };
+
 export type Invite = {
   id: string;
   code: string;
@@ -94,6 +97,7 @@ export type Task = {
   title: string;
   description: string;
   parent_id: string | null;
+  parent_key: string | null;
   depth: number;
   path: string;
   state: StateBrief;
@@ -127,3 +131,24 @@ export type Comment = {
   created_at: string;
   edited_at: string | null;
 };
+
+export type PageInfo = {
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+};
+
+/** One slice of a list, and enough to know whether to ask for more. */
+export type Page<T> = {
+  items: T[];
+  page: PageInfo;
+};
+
+/**
+ * A page of tasks also says how many tasks it describes.
+ *
+ * `page.total` counts the unit being paged, which is top level tasks, so it is
+ * the wrong number to show somebody who asked how much work there is.
+ */
+export type TaskPage = Page<Task> & { total_tasks: number };

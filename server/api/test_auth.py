@@ -122,6 +122,40 @@ class TestJoin:
         assert post(client, "/api/auth/join", {"code": "NOPE-ZZZZZZ"}).status_code == 401
 
 
+class TestJoiningSaysWhereYouLanded:
+    def test_the_response_names_the_organisation_joined(self, client, owner, make_user):
+        from domains.identity import operations as identity
+
+        invite = identity.issue_invite(actor=owner, role="member")
+        client.force_login(make_user(email="grace@example.test"))
+
+        response = client.post(
+            "/api/auth/join",
+            data={"code": invite.code},
+            content_type="application/json",
+        )
+
+        assert response.status_code == 201
+        assert response.json()["joined_slug"] == owner.org.slug
+
+    def test_it_names_the_new_one_even_when_they_already_belonged_somewhere(
+        self, sign_in, owner, make_org
+    ):
+        """Otherwise they land in whichever membership came back first."""
+        from domains.identity import operations as identity
+
+        elsewhere = make_org(email="grace@example.test", org_name="Zzz Other")
+        invite = identity.issue_invite(actor=owner, role="member")
+
+        response = sign_in(elsewhere).post(
+            "/api/auth/join",
+            data={"code": invite.code},
+            content_type="application/json",
+        )
+
+        assert response.json()["joined_slug"] == owner.org.slug
+
+
 class TestSigningInIsRateLimited:
     """Unlimited guessing is the difference between a password and a delay."""
 

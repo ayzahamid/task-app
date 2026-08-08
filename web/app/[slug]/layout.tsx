@@ -16,7 +16,7 @@ export default async function OrgLayout({ children, params }: Props) {
   if (!workspaces) throw new Error(`Could not load ${slug}`);
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="flex h-full overflow-hidden">
       <Sidebar
         membership={membership}
         memberships={session.memberships}

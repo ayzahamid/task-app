@@ -32,7 +32,7 @@ class TestCreatingAndListing:
         make_task("Child", parent=parent)
         make_task("Sibling")
 
-        listed = sign_in(owner).get(BASE).json()
+        listed = sign_in(owner).get(BASE).json()["items"]
 
         assert [task["title"] for task in listed] == ["Parent", "Child", "Sibling"]
         assert [task["depth"] for task in listed] == [0, 1, 0]
@@ -111,7 +111,7 @@ class TestTheInvariantOverHttp:
         response = sign_in(owner).get(BASE)
 
         assert response.status_code == 200
-        assert [t["is_complete"] for t in response.json()] == [True, False]
+        assert [t["is_complete"] for t in response.json()["items"]] == [True, False]
 
     def test_the_rollup_shows_on_the_parent(self, sign_in, owner, make_task, move):
         parent = make_task("Parent")
@@ -204,7 +204,7 @@ class TestMovingAndDeleting:
         response = client.delete(f"{BASE}/{parent.key}?promote_children=true")
 
         assert response.json() == {"removed": 1}
-        assert [t["key"] for t in client.get(BASE).json()] == [child.key]
+        assert [t["key"] for t in client.get(BASE).json()["items"]] == [child.key]
 
 
 class TestScoping:
@@ -293,3 +293,148 @@ class TestAGuestOverHttp:
         )
 
         assert response.status_code == 201
+
+
+class TestPaging:
+    """A page of a tree has to be a set of whole branches, or it lies."""
+
+    def keys(self, response) -> list[str]:
+        return [task["key"] for task in response.json()["items"]]
+
+    def test_a_page_carries_whole_branches(self, sign_in, owner, make_task, workspace):
+        for n in range(3):
+            parent = make_task(f"Root {n}")
+            make_task(f"Child of {n}", parent=parent)
+
+        first = sign_in(owner).get(f"{BASE}?limit=2")
+
+        # Two roots asked for. Two roots came back, each still holding its
+        # child, and the third branch was left for the next page.
+        assert self.keys(first) == ["ENG-1", "ENG-2", "ENG-3", "ENG-4"]
+        assert first.json()["page"]["limit"] == 2
+
+    def test_the_count_is_of_top_level_tasks(self, sign_in, owner, make_task, workspace):
+        for n in range(3):
+            parent = make_task(f"Root {n}")
+            make_task(f"Child of {n}", parent=parent)
+
+        page = sign_in(owner).get(f"{BASE}?limit=2").json()["page"]
+
+        assert page["total"] == 3
+        assert page["has_more"] is True
+
+    def test_the_second_page_carries_the_rest(self, sign_in, owner, make_task, workspace):
+        for n in range(3):
+            make_task(f"Root {n}")
+
+        second = sign_in(owner).get(f"{BASE}?limit=2&offset=2")
+
+        assert self.keys(second) == ["ENG-3"]
+        assert second.json()["page"]["has_more"] is False
+
+    def test_no_child_is_ever_orphaned_across_a_page(
+        self, sign_in, owner, make_task, workspace
+    ):
+        for n in range(4):
+            parent = make_task(f"Root {n}")
+            make_task(f"Child of {n}", parent=parent)
+
+        seen = []
+        for offset in (0, 2):
+            body = sign_in(owner).get(f"{BASE}?limit=2&offset={offset}").json()
+            page_keys = {task["key"] for task in body["items"]}
+            for task in body["items"]:
+                if task["parent_id"]:
+                    parents = [t for t in body["items"] if t["id"] == task["parent_id"]]
+                    assert parents, f"{task['key']} arrived without its parent"
+            seen.extend(page_keys)
+
+        assert len(seen) == 8
+
+    def test_asking_for_everything_is_refused_politely(self, sign_in, owner, workspace):
+        page = sign_in(owner).get(f"{BASE}?limit=10000").json()["page"]
+
+        assert page["limit"] == 200
+
+    def test_a_nonsense_window_falls_back_to_something_sane(self, sign_in, owner, workspace):
+        page = sign_in(owner).get(f"{BASE}?limit=0&offset=-5").json()["page"]
+
+        assert (page["limit"], page["offset"]) == (50, 0)
+
+
+class TestSearchingOnTheServer:
+    """The browser only holds one page, so it cannot be the thing that filters."""
+
+    def keys(self, response) -> list[str]:
+        return [task["key"] for task in response.json()["items"]]
+
+    def test_search_reaches_past_the_first_page(self, sign_in, owner, make_task, workspace):
+        for n in range(60):
+            make_task(f"Filler {n}")
+        needle = make_task("The one worth finding")
+
+        found = sign_in(owner).get(f"{BASE}?q=worth finding")
+
+        assert self.keys(found) == [needle.key]
+
+    def test_search_looks_in_the_description_too(self, sign_in, owner, make_task, workspace):
+        make_task("Nothing special")
+        wanted = make_task("Ordinary title", description="mentions barnacles")
+
+        assert self.keys(sign_in(owner).get(f"{BASE}?q=barnacle")) == [wanted.key]
+
+    def test_filtering_by_assignee(self, sign_in, owner, make_task, joiner, workspace):
+        member = joiner()
+        make_task("Not theirs")
+        theirs = make_task("Theirs", assignee=member)
+
+        assert self.keys(sign_in(owner).get(f"{BASE}?assignee_id={member.pk}")) == [theirs.key]
+
+    def test_filtering_by_state(self, sign_in, owner, make_task, states, move, workspace):
+        make_task("Still waiting")
+        moved = move(make_task("Underway"), "In progress")
+
+        found = sign_in(owner).get(f"{BASE}?state_id={states['In progress'].pk}")
+
+        assert self.keys(found) == [moved.key]
+
+    def test_hiding_finished_work(self, sign_in, owner, make_task, move, workspace):
+        move(make_task("Finished"), "Done")
+        open_one = make_task("Still going")
+
+        assert self.keys(sign_in(owner).get(f"{BASE}?open_only=true")) == [open_one.key]
+
+    def test_a_filtered_page_is_flat_rather_than_pretending_to_be_a_tree(
+        self, sign_in, owner, make_task, workspace
+    ):
+        """A match deep in a branch has nothing to sit under, so it comes alone."""
+        parent = make_task("Parent nobody searched for")
+        child = make_task("Findable child", parent=parent)
+
+        assert self.keys(sign_in(owner).get(f"{BASE}?q=Findable")) == [child.key]
+
+
+class TestChildrenComeFromTheServer:
+    def test_a_task_reports_what_is_inside_it(self, sign_in, owner, make_task, workspace):
+        parent = make_task("Parent")
+        first = make_task("One", parent=parent)
+        second = make_task("Two", parent=parent)
+        make_task("Somewhere else")
+
+        response = sign_in(owner).get(f"{BASE}/{parent.key}/children")
+
+        assert [t["key"] for t in response.json()] == [first.key, second.key]
+
+    def test_only_the_level_directly_inside(self, sign_in, owner, make_task, workspace):
+        parent = make_task("Parent")
+        child = make_task("Child", parent=parent)
+        make_task("Grandchild", parent=child)
+
+        response = sign_in(owner).get(f"{BASE}/{parent.key}/children")
+
+        assert [t["key"] for t in response.json()] == [child.key]
+
+    def test_a_leaf_has_none(self, sign_in, owner, make_task, workspace):
+        task = make_task("On its own")
+
+        assert sign_in(owner).get(f"{BASE}/{task.key}/children").json() == []

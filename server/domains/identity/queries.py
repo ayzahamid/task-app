@@ -6,7 +6,11 @@ from domains.identity.models import InviteCode, OrgMember
 
 
 def memberships_for(user) -> QuerySet[OrgMember]:
-    return OrgMember.objects.active().filter(user=user).select_related("org")
+    # Ordered by organisation, because the model orders by the member's own
+    # display name and every row here belongs to the same person.
+    return (
+        OrgMember.objects.active().filter(user=user).select_related("org").order_by("org__name")
+    )
 
 
 def membership_in(user, slug: str) -> OrgMember | None:

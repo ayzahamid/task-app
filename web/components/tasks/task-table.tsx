@@ -1,6 +1,7 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
+import { LoaderCircle } from 'lucide-react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useActionState, useEffect, useMemo, useState, useTransition } from 'react';
 
 import { assignTask, moveTask } from '@/app/[slug]/actions';
@@ -12,21 +13,29 @@ import {
   UNASSIGNED,
 } from '@/components/tasks/pickers';
 import { NewTaskButton } from '@/components/tasks/task-dialog';
+import { Button } from '@/components/ui/button';
 import { TaskDrawer } from '@/components/tasks/task-drawer';
-import {
-  EMPTY_FILTERS,
-  isFiltering,
-  NO_FILTER,
-  TaskToolbar,
-  type Filters,
-} from '@/components/tasks/task-toolbar';
+import { TaskToolbar, type Grouping } from '@/components/tasks/task-toolbar';
 import { dueLabel } from '@/lib/dates';
+import { EMPTY_FILTERS, isFiltering, useTaskFilters } from '@/lib/task-filters';
 import { idle } from '@/lib/form';
 import { useSubmitOnChange } from '@/lib/submit-on-change';
-import type { Comment, Member, Task, User, WorkflowState, WorkspacePerson } from '@/lib/types';
+import type {
+  Comment,
+  Member,
+  PageInfo,
+  Task,
+  User,
+  WorkflowState,
+  WorkspacePerson,
+} from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const COLUMNS = 'grid-cols-[76px_1fr_84px_148px_140px_64px]';
+// minmax(0, ...) on every flexible track. Without it a grid item defaults to
+// min-width: auto, so one long assignee name widens the column and shunts the
+// state control out of line with the rows above it.
+const COLUMNS =
+  'grid-cols-[68px_minmax(0,1fr)_76px_minmax(0,168px)_minmax(0,152px)_72px]';
 
 function Progress({ done, total }: { done: number; total: number }) {
   return (
@@ -62,7 +71,7 @@ function InlineState({
     <form
       ref={form}
       action={dispatch}
-      className="relative"
+      className="relative min-w-0"
       onClick={(event) => event.stopPropagation()}
     >
       <input type="hidden" name="slug" value={shared.slug} />
@@ -75,7 +84,7 @@ function InlineState({
         value={choice}
         onChange={setChoice}
         ghost
-        className={state.error ? 'border-destructive' : undefined}
+        className={cn('w-full', state.error && 'border-destructive')}
       />
 
       {state.error ? (
@@ -95,7 +104,12 @@ function InlineAssignee({ shared, task }: { shared: Shared; task: Task }) {
   const { form, choice, setChoice } = useSubmitOnChange(task.assignee?.id ?? UNASSIGNED);
 
   return (
-    <form ref={form} action={dispatch} onClick={(event) => event.stopPropagation()}>
+    <form
+      ref={form}
+      action={dispatch}
+      className="min-w-0"
+      onClick={(event) => event.stopPropagation()}
+    >
       <input type="hidden" name="slug" value={shared.slug} />
       <input type="hidden" name="workspace" value={shared.workspace} />
       <input type="hidden" name="task" value={task.key} />
@@ -103,9 +117,11 @@ function InlineAssignee({ shared, task }: { shared: Shared; task: Task }) {
       <AssigneePicker
         name="member"
         members={shared.members}
+        current={task.assignee}
         value={choice}
         onChange={setChoice}
         ghost
+        className="w-full"
       />
     </form>
   );
@@ -238,12 +254,20 @@ function GroupHeading({
 type Props = {
   slug: string;
   workspace: string;
+  /** One page of tasks, already filtered by the server. */
   tasks: Task[];
+  page: PageInfo;
+  /** Every task the filters match, not just the ones on this page. */
+  totalTasks: number;
+  perPage: number;
   states: WorkflowState[];
   people: WorkspacePerson[];
-  /** Which task the URL says is open, and the comments the server loaded for it. */
+  /** What the URL says is open, and everything the server loaded for it. */
   openKey: string | null;
+  openTask: Task | null;
+  subtasks: Task[];
   comments: Comment[];
+  olderComments: number;
   viewer: User;
   viewerId: string;
   canModerate: boolean;
@@ -257,10 +281,16 @@ export function TaskTable({
   slug,
   workspace,
   tasks,
+  page,
+  totalTasks,
+  perPage,
   states,
   people,
   openKey: linked,
+  openTask,
+  subtasks,
   comments,
+  olderComments,
   viewer,
   viewerId,
   canModerate,
@@ -269,95 +299,85 @@ export function TaskTable({
 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
-  const [loading, navigate] = useTransition();
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const params = useSearchParams();
+  const [navigating, navigate] = useTransition();
+  const { filters, applied, set, showMore, loading } = useTaskFilters();
+
+  // Grouping only changes how the same tasks are drawn, so it stays here rather
+  // than going to the server and back.
+  const [grouping, setGrouping] = useState<Grouping>('state');
 
   // A stack rather than a single key, so walking into a subtask can be undone.
-  // The last entry is what the drawer shows. The URL follows it so a link in an
-  // email lands on the right task and its comments arrive with the page.
+  // The last entry is what the drawer shows.
   const [trail, setTrail] = useState<string[]>(linked ? [linked] : []);
   const members = useMemo(() => people.map((person) => person.member), [people]);
   const shared = { slug, workspace, members };
 
-  // Held by key rather than by object, so the drawer follows the fresh copy
-  // after a save re-renders the page.
   const openKey = trail.at(-1) ?? null;
-  const openTask = tasks.find((task) => task.key === openKey) ?? null;
 
   useEffect(() => {
-    const url = openKey ? `${pathname}?task=${openKey}` : pathname;
     if (openKey === linked) return;
+
+    // The filters have to survive opening a task, so the rest of the query is
+    // carried rather than replaced.
+    const next = new URLSearchParams(params);
+    if (openKey) next.set('task', openKey);
+    else next.delete('task');
+
+    const query = next.toString();
     // Replace rather than push, so browser back leaves the workspace instead of
     // walking through every task that was opened along the way.
-    navigate(() => router.replace(url, { scroll: false }));
-  }, [openKey, linked, pathname, router]);
+    navigate(() =>
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }),
+    );
+  }, [openKey, linked, pathname, params, router]);
 
   const open = (key: string) => setTrail([key]);
   const push = (key: string) => setTrail((stack) => [...stack, key]);
   const back = () => setTrail((stack) => stack.slice(0, -1));
 
-  const keyById = useMemo(() => new Map(tasks.map((task) => [task.id, task.key])), [tasks]);
-
-  const visible = useMemo(() => {
-    const text = filters.text.trim().toLowerCase();
-
-    return tasks.filter((task) => {
-      if (text && !task.title.toLowerCase().includes(text)) return false;
-      if (filters.state !== NO_FILTER && task.state.id !== filters.state) return false;
-      if (filters.priority !== NO_FILTER && String(task.priority) !== filters.priority) {
-        return false;
-      }
-      if (filters.assignee !== NO_FILTER && task.assignee?.id !== filters.assignee)
-        return false;
-      if (filters.hideDone && task.is_complete) return false;
-      return true;
-    });
-  }, [tasks, filters]);
-
+  // No filtering here. The server did it, because it is the only one holding
+  // every task rather than the page that happened to arrive.
   const grouped = useMemo(() => {
-    if (filters.grouping !== 'state') return [];
+    if (grouping !== 'state') return [];
 
     return states
-      .map((state) => ({
-        state,
-        rows: visible.filter((task) => task.state.id === state.id),
-      }))
+      .map((state) => ({ state, rows: tasks.filter((task) => task.state.id === state.id) }))
       .filter((group) => group.rows.length > 0);
-  }, [visible, states, filters.grouping]);
+  }, [tasks, states, grouping]);
 
   const body = () => {
-    if (visible.length === 0) {
+    if (tasks.length === 0) {
       return (
         <div className="flex flex-1 items-center justify-center p-10">
           <div className="max-w-sm text-center">
             <p className="font-medium">
-              {tasks.length === 0 ? 'Nothing here yet' : 'Nothing matches'}
+              {isFiltering(applied) ? 'Nothing matches' : 'Nothing here yet'}
             </p>
             <p className="mt-1 text-muted-foreground">
-              {tasks.length === 0
-                ? 'Use New task above. Once one exists you can add subtasks inside it.'
-                : 'Loosen the filters to see more.'}
+              {isFiltering(applied)
+                ? 'Loosen the filters to see more.'
+                : 'Use New task above. Once one exists you can add subtasks inside it.'}
             </p>
           </div>
         </div>
       );
     }
 
-    if (filters.grouping === 'tree') {
-      // Indentation only tells the truth when the whole tree is present, so a
-      // filtered tree falls back to flat rows with the parent named instead.
-      const whole = !isFiltering(filters);
+    if (grouping === 'tree') {
+      // Indentation only tells the truth when a whole branch is present. An
+      // unfiltered page is whole branches by construction; a filtered one is a
+      // flat list of matches, so it names each parent instead.
+      const whole = !isFiltering(applied);
 
-      return visible.map((task) => (
+      return tasks.map((task) => (
         <Row
           key={task.id}
           shared={shared}
           task={task}
           states={states}
           indent={whole ? task.depth : 0}
-          parentKey={
-            whole ? undefined : task.parent_id ? keyById.get(task.parent_id) : undefined
-          }
+          parentKey={whole ? undefined : (task.parent_key ?? undefined)}
           today={today}
           onOpen={() => open(task.key)}
         />
@@ -374,7 +394,7 @@ export function TaskTable({
             task={task}
             states={states}
             indent={0}
-            parentKey={task.parent_id ? keyById.get(task.parent_id) : undefined}
+            parentKey={task.parent_key ?? undefined}
             today={today}
             onOpen={() => open(task.key)}
           />
@@ -387,11 +407,15 @@ export function TaskTable({
     <>
       <TaskToolbar
         filters={filters}
-        onChange={setFilters}
+        onChange={set}
+        onClear={() => set(EMPTY_FILTERS)}
+        grouping={grouping}
+        onGrouping={setGrouping}
         states={states}
         members={members}
-        showing={visible.length}
-        total={tasks.length}
+        showing={tasks.length}
+        total={totalTasks}
+        loading={loading || navigating}
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -405,33 +429,50 @@ export function TaskTable({
           <span>Key</span>
           <span>Task</span>
           <span>Progress</span>
-          <span className="pl-1.5">Assignee</span>
-          <span className="pl-1.5">State</span>
-          <span className="text-right">Due</span>
+          <span className="pl-2.5">Assignee</span>
+          <span className="pl-2.5">State</span>
+          <span className="pr-2 text-right">Due</span>
         </div>
 
         {body()}
+
+        {page.has_more ? (
+          <div className="flex justify-center border-t p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loading || navigating}
+              onClick={() => showMore(page.limit + perPage)}
+            >
+              {loading || navigating ? (
+                <LoaderCircle className="animate-spin" />
+              ) : null}
+              Show more
+            </Button>
+          </div>
+        ) : null}
       </div>
 
-      {openTask ? (
+      {openTask && linked === openTask.key ? (
         <TaskDrawer
           key={openTask.id}
           slug={slug}
           workspace={workspace}
           task={openTask}
-          subtasks={tasks.filter((child) => child.parent_id === openTask.id)}
+          // Its children come from the server too, so they do not depend on
+          // this page holding them or on a filter having spared them.
+          subtasks={subtasks}
           states={states}
           people={people}
           members={members}
-          // Only the comments the server actually loaded for this task. While
-          // the URL is catching up they belong to the task left behind.
-          comments={linked === openTask.key ? comments : []}
-          commentsLoading={loading || linked !== openTask.key}
+          comments={comments}
+          olderComments={olderComments}
+          commentsLoading={navigating}
           viewer={viewer}
           viewerId={viewerId}
           canModerate={canModerate}
           now={now}
-          parentKey={openTask.parent_id ? keyById.get(openTask.parent_id) : undefined}
+          parentKey={openTask.parent_key ?? undefined}
           onOpen={push}
           onBack={trail.length > 1 ? back : undefined}
           onClose={() => setTrail([])}

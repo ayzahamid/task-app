@@ -8,16 +8,25 @@ import { AuthShell, FormError, Submit } from '@/components/auth/shell';
 import { TextField } from '@/components/form/text-field';
 import { fieldError, idle } from '@/lib/form';
 
-export function SignInForm() {
+export function SignInForm({ inviteCode }: { inviteCode?: string }) {
   const [state, dispatch] = useActionState(signIn, idle);
 
   return (
     <AuthShell
       title="Sign in"
-      intro="Pick up where your team left off."
-      footer={{ text: 'No account?', linkLabel: 'Create one', href: '/sign-up' }}
+      intro={
+        inviteCode
+          ? 'Sign in and you will land on the invitation waiting for you.'
+          : 'Pick up where your team left off.'
+      }
+      footer={{
+        text: 'No account?',
+        linkLabel: 'Create one',
+        href: inviteCode ? `/sign-up?code=${encodeURIComponent(inviteCode)}` : '/sign-up',
+      }}
     >
       <form action={dispatch} className="space-y-4">
+        {inviteCode ? <input type="hidden" name="code" value={inviteCode} /> : null}
         <TextField
           label="Email"
           name="email"

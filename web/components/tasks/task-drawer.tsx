@@ -7,6 +7,7 @@ import { useFormStatus } from 'react-dom';
 import { moveTask, saveTask } from '@/app/[slug]/actions';
 import { MemberAvatar } from '@/components/org/member-avatar';
 import { DeleteTaskDialog } from '@/components/tasks/delete-task-dialog';
+import { DescriptionField } from '@/components/tasks/description-field';
 import {
   AssigneePicker,
   PriorityPicker,
@@ -18,7 +19,6 @@ import { TaskDialog } from '@/components/tasks/task-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
-import { Textarea } from '@/components/ui/textarea';
 import { fieldError, idle } from '@/lib/form';
 import { useDraft, useSubmitOnChange } from '@/lib/submit-on-change';
 import type { Comment, Member, Task, User, WorkflowState, WorkspacePerson } from '@/lib/types';
@@ -64,6 +64,8 @@ type Props = {
   people: WorkspacePerson[];
   members: Member[];
   comments: Comment[];
+  /** How many older ones are behind the page that arrived. */
+  olderComments: number;
   commentsLoading: boolean;
   viewer: User;
   viewerId: string;
@@ -119,6 +121,7 @@ export function TaskDrawer({
   people,
   members,
   comments,
+  olderComments,
   commentsLoading,
   viewer,
   viewerId,
@@ -203,114 +206,115 @@ export function TaskDrawer({
           </header>
 
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
-            <form ref={details} action={save} className="space-y-2">
-              {scope}
+            {/* One block, two forms. State saves through its own endpoint with
+                its own rules, but it is another property and should read as
+                the next row rather than float below a gap. */}
+            <div>
+              <form ref={details} action={save} className="space-y-2">
+                {scope}
 
-              <Input
-                name="title"
-                value={title.value}
-                onChange={(event) => title.setValue(event.target.value)}
-                onBlur={commit}
-                aria-label="Title"
-                className={cn(
-                  'h-auto px-2 py-1 text-base leading-snug font-medium',
-                  ghost,
-                  fieldError(saved, 'title') && 'border-destructive',
-                )}
-              />
-              {fieldError(saved, 'title') ? (
-                <p className="px-2 text-destructive">{fieldError(saved, 'title')}</p>
-              ) : null}
-
-              <Textarea
-                name="description"
-                value={description.value}
-                onChange={(event) => description.setValue(event.target.value)}
-                onBlur={commit}
-                rows={3}
-                placeholder="Add a description"
-                aria-label="Description"
-                className={cn('px-2', ghost)}
-              />
-
-              <div className="pt-2">
-                <Section title="Properties" />
-
-                <Property label="Assignee">
-                  <AssigneePicker
-                    name="member"
-                    members={members}
-                    value={assignee.choice}
-                    onChange={assignee.setChoice}
-                    ghost
-                    className="w-full justify-start"
-                  />
-                </Property>
-
-                <Property label="Priority">
-                  <PriorityPicker
-                    name="priority"
-                    value={priority.choice}
-                    onChange={priority.setChoice}
-                    ghost
-                    className="w-full justify-start"
-                  />
-                </Property>
-
-                <Property label="Starts">
-                  <Input
-                    name="start_date"
-                    type="date"
-                    value={startDate.value}
-                    onChange={(event) => startDate.setValue(event.target.value)}
-                    onBlur={commit}
-                    className={cn('tabular', ghost)}
-                  />
-                </Property>
-
-                <Property label="Due">
-                  <Input
-                    name="due_date"
-                    type="date"
-                    value={dueDate.value}
-                    onChange={(event) => dueDate.setValue(event.target.value)}
-                    onBlur={commit}
-                    className={cn(
-                      'tabular',
-                      ghost,
-                      fieldError(saved, 'due_date') && 'border-destructive',
-                    )}
-                  />
-                </Property>
-
-                {fieldError(saved, 'due_date') ? (
-                  <p className="text-destructive">{fieldError(saved, 'due_date')}</p>
-                ) : null}
-              </div>
-            </form>
-
-            {/* The state has its own endpoint and its own rules, so its own form. */}
-            <form ref={state.form} action={move}>
-              {scope}
-              <Property label="State">
-                <StatePicker
-                  name="state"
-                  states={states}
-                  value={state.choice}
-                  onChange={state.setChoice}
-                  ghost
-                  className="w-full justify-start"
+                <Input
+                  name="title"
+                  value={title.value}
+                  onChange={(event) => title.setValue(event.target.value)}
+                  onBlur={commit}
+                  aria-label="Title"
+                  className={cn(
+                    'h-auto px-2 py-1 text-base leading-snug font-medium',
+                    ghost,
+                    fieldError(saved, 'title') && 'border-destructive',
+                  )}
                 />
-              </Property>
+                {fieldError(saved, 'title') ? (
+                  <p className="px-2 text-destructive">{fieldError(saved, 'title')}</p>
+                ) : null}
+
+                <DescriptionField
+                  value={description.value}
+                  onChange={description.setValue}
+                  onCommit={commit}
+                  className={ghost}
+                />
+
+                <div className="pt-2">
+                  <Section title="Properties" />
+
+                  <Property label="Assignee">
+                    <AssigneePicker
+                      name="member"
+                      members={members}
+                      current={task.assignee}
+                      value={assignee.choice}
+                      onChange={assignee.setChoice}
+                      ghost
+                      className="w-full"
+                    />
+                  </Property>
+
+                  <Property label="Priority">
+                    <PriorityPicker
+                      name="priority"
+                      value={priority.choice}
+                      onChange={priority.setChoice}
+                      ghost
+                      className="w-full"
+                    />
+                  </Property>
+
+                  <Property label="Starts">
+                    <Input
+                      name="start_date"
+                      type="date"
+                      value={startDate.value}
+                      onChange={(event) => startDate.setValue(event.target.value)}
+                      onBlur={commit}
+                      className={cn('tabular w-full', ghost)}
+                    />
+                  </Property>
+
+                  <Property label="Due">
+                    <Input
+                      name="due_date"
+                      type="date"
+                      value={dueDate.value}
+                      onChange={(event) => dueDate.setValue(event.target.value)}
+                      onBlur={commit}
+                      className={cn(
+                        'tabular w-full',
+                        ghost,
+                        fieldError(saved, 'due_date') && 'border-destructive',
+                      )}
+                    />
+                  </Property>
+                </div>
+              </form>
+
+              <form ref={state.form} action={move}>
+                {scope}
+                <Property label="State">
+                  <StatePicker
+                    name="state"
+                    states={states}
+                    value={state.choice}
+                    onChange={state.setChoice}
+                    ghost
+                    className="w-full"
+                  />
+                </Property>
+              </form>
+
+              {fieldError(saved, 'due_date') ? (
+                <p className="mt-1 px-2 text-destructive">{fieldError(saved, 'due_date')}</p>
+              ) : null}
               {moved.error ? (
                 <p
                   role="alert"
-                  className="mt-1 rounded-md bg-destructive/10 px-2 py-1.5 text-destructive"
+                  className="mt-2 rounded-md bg-destructive/10 px-2 py-1.5 text-destructive"
                 >
                   {moved.error}
                 </p>
               ) : null}
-            </form>
+            </div>
 
             <div>
               <Section
@@ -380,7 +384,11 @@ export function TaskDrawer({
 
             <div>
               <Section
-                title={comments.length > 0 ? `Comments · ${comments.length}` : 'Comments'}
+                title={
+                  comments.length + olderComments > 0
+                    ? `Comments · ${comments.length + olderComments}`
+                    : 'Comments'
+                }
                 action={
                   commentsLoading ? (
                     <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
@@ -399,6 +407,7 @@ export function TaskDrawer({
                   workspace={workspace}
                   taskKey={task.key}
                   comments={comments}
+                  older={olderComments}
                   people={people}
                   viewer={viewer}
                   viewerId={viewerId}

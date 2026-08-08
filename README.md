@@ -1,179 +1,310 @@
 # Task app
 
-A team task tracker where work nests. A task can contain other tasks, progress
-rolls up from children to parents, and the database refuses to let a parent
-close while anything inside it is still open.
+A task tracker for a team, where a task can hold other tasks inside it.
 
-Django and Postgres behind a Next.js frontend, with live updates over a
-WebSocket held open by Django itself.
+Finish the small things and the big thing they belong to fills up on its own.
+Try to tick off the big thing while something inside it is still open and the
+database itself says no.
 
-## Scope
+Django and Postgres on one side, Next.js on the other, and an open socket
+between them so everybody's screen keeps up without anyone pressing refresh.
 
-The brief asked for a simple task tracker. I read it as an invitation to show
-how I build, so this is the foundation version: multi tenant, with real
-permissions, and the completion rule enforced by the database rather than by
-whichever code path happens to write.
+---
 
-What I left out on purpose, and would want before this carried real load:
-
-- **Pagination.** Every list endpoint returns everything. Fine at these sizes,
-  wrong past a few thousand tasks.
-- **Optimistic locking.** Tasks carry a `version` that nothing checks yet. Two
-  people editing one task, last write wins.
-- **Task dependencies.** Work nests, but nothing waits on anything.
-- **A job queue.** Email sends in the request thread after the commit.
-
-Each of those is marked with a TODO where it would go.
-
-## Running it
+## Have a look in two minutes
 
 You need Docker and [just](https://github.com/casey/just).
 
 ```
 just up
-```
-
-| | |
-|---|---|
-| App | http://localhost:3000 |
-| API reference | http://localhost:8000/api/docs |
-| Mail | http://localhost:8025 |
-| Dependency check | http://localhost:3000/status |
-
-Create an account and you get an organisation. Invite people from the People
-page, either by email or with a code you read out. Invite emails land in
-mailpit.
-
-To skip ahead to a populated one:
-
-```
 just seed
 ```
 
-That loads Acme with five people and two workspaces. Everybody signs in with
-`acme-demo-2026`.
+Open http://localhost:3000 and sign in as **ben@acme.test** with the password
+**password_123**.
+
+You land on Acme, a made up company with three workspaces and fifty tasks
+already in them, nested three levels deep.
+
+Four things worth doing while you are in there:
+
+1. **Click any task.** A panel slides in. Everything in it saves as you type,
+   there is no save button, and the description is markdown.
+2. **Open a second browser** and sign in as `sam@acme.test`. Change something in
+   one window and watch the other one move.
+3. **Write a comment and type `@`.** Pick a name. They get an email, which lands
+   in http://localhost:8025.
+4. **Try to finish "Move billing onto the new provider"** while the work inside
+   it is unfinished. It will tell you exactly what is in the way.
+
+Everyone in the demo shares that password:
 
 | | |
 |---|---|
-| `ben@acme.test` | owner |
-| `kate@acme.test` | admin |
-| `sam@acme.test` | member |
+| `ben@acme.test` | owner, can do everything |
+| `kate@acme.test` | admin, runs the workspaces |
+| `sam@acme.test` | member, does the work |
 | `anna@acme.test` | member |
-| `joe@acme.test` | guest |
+| `joe@acme.test` | guest, can read and comment but not change anything |
 
-Sign in as `sam` and `joe` in two browsers to see the roles differ: both see the
-same board, only one can change it. Leave both open and change something in one,
-and the other moves without a reload.
+`just seed --reset` puts it all back. `just` on its own lists every other
+command.
 
-`just seed --reset` rebuilds the demo data.
+---
+
+## The one idea everything else hangs off
+
+A task can contain other tasks. That single decision is where most of this app
+comes from.
 
 ```
-just logs api     tail one service
-just psql         a shell on the database
-just reset        stop everything and drop the data
+Move billing onto the new provider        in progress
+├── Work out what the old provider stores       done
+├── Write the migration script                  in progress
+│   ├── Handle part paid invoices                     done
+│   └── Handle refunds before the switch              in progress
+└── Switch the live keys over                   blocked
 ```
 
-`just` on its own lists the rest.
+Once work nests, one rule matters more than any other:
+
+> **A parent cannot be finished while anything inside it is still open.**
+
+For the database to be able to check it, a parent has to know how much unfinished
+work is under it without going and counting every time. So each task keeps two
+running totals how many things are inside it, and how many are still open.
+
+That sounds simple and has one sharp edge. If two people finish two subtasks at
+the exact same moment, both can count before either has saved, both see one
+sibling left, and both write "1". The parent is then stuck: nothing is open, but
+its counter says one is, so it can never be closed again. The fix is to lock the
+parent row before counting it. There is a test that runs that exact race with
+two real threads, and it fails without the lock.
+
+---
+
+## What happens when you change something
+
+Most changes follow the same path:
+
+1. The browser sends the change through a Next.js server action.
+2. The API authenticates the user and checks organisation/workspace access.
+3. The domain layer validates the operation and performs the update in a transaction.
+4. PostgreSQL enforces the final data constraints.
+5. A small realtime event tells other connected clients that something changed.
+6. Other browsers refresh the affected data.
+
+The realtime event contains only the fact that something changed, not the full task. This keeps the database as the single source of truth and ensures every client reads data through the same path.
+
+---
+
+## Keeping every screen in step
+
+Each workspace has a realtime connection.
+
+When something changes, the server broadcasts a small event such as:
+
+```json
+{ "type": "changed", "scope": "tasks", "task": "ENG-5", "actor": "..." }
+```
+
+Clients receiving the event refresh their data from the server rather than receiving a second copy of the task.
+
+This keeps the UI consistent with the database and also means permission checks are applied again when the data is refreshed.
+
+The client also avoids unnecessary updates:
+
+* Your own changes are not sent back to you.
+* Multiple quick changes are grouped into one refresh.
+* Dropped connections retry and catch up automatically.
+
+---
+
+## Comments and mentions
+
+Comments are attached directly to tasks and do not support nested replies.
+
+Mentions are detected from the comment text when it is saved. A user's handle is the part before their email `@`, so a user such as `kate@acme.test` can be mentioned with `@kate`.
+
+Only users who can access the workspace appear in the mention picker.
+
+If a username is ambiguous, it does not resolve to anyone rather than guessing the recipient.
+
+Mentioned users receive an email containing a link directly to the task.
+
+---
 
 ## Who can do what
 
-Roles live on membership rather than on the user, so the same person can be an
-admin in one organisation and a guest in another.
+There are four organisation roles:
 
-| | guest | member | admin | owner |
-|---|---|---|---|---|
-| Read tasks, comment, be mentioned | yes | yes | yes | yes |
-| Create, edit, assign, move, delete tasks | | yes | yes | yes |
-| Workspaces, workflow, invites, roles | | | yes | yes |
-| Appoint or remove an owner | | | | yes |
+|                                          | Guest | Member | Admin | Owner |
+| ---------------------------------------- | ----- | ------ | ----- | ----- |
+| Read tasks, comment, get mentioned       | Yes   | Yes    | Yes   | Yes   |
+| Create, edit, assign, move, delete tasks |       | Yes    | Yes   | Yes   |
+| Manage workspaces, workflow and invites  |       |        | Yes   | Yes   |
+| Rename organisation and appoint owner    |       |        |       | Yes   |
 
-A member marked restricted sees only the workspaces granted to them, and gets
-404 rather than 403 for the rest, so the list of what else exists stays private.
-They also cannot be assigned work there, or mentioned in it.
+Roles belong to the organisation membership, not the user. This means the same person can have different roles in different organisations.
 
-## Testing
+Users can also be restricted to specific workspaces. They cannot access, modify, or be mentioned in workspaces they do not have access to.
 
+---
+
+## Columns and workflow
+
+Each workspace defines its own workflow columns and allowed transitions.
+
+For example:
+
+```text
+Backlog ──▶ In progress ──▶ Done
+               ▲   │
+               │   ▼
+             Blocked
 ```
-just test        355 backend tests
-just test-web    23 frontend tests
-just lint        ruff, eslint, tsc
+
+Allowed transitions are stored as data rather than hard-coded logic.
+
+If a transition does not exist, the move is rejected.
+
+The column name and its meaning are separate, so a team can rename `Done` to `Shipped` without changing the underlying behavior.
+
+---
+
+## Pages and filtering
+
+Task lists are paginated by top-level task.
+
+A page contains complete task branches, including all of their children. This keeps nested tasks together instead of splitting a branch across pages.
+
+Search and filtering happen on the server because the browser only holds one page at a time.
+
+Filters are stored in the URL, making filtered views shareable and allowing the server to reproduce the same result.
+
+Comments are loaded newest first.
+
+---
+
+## The data
+
+The application currently uses twelve main tables:
+
+```text
+users
+organizations
+org_members
+invite_codes
+password_reset_tokens
+
+workspaces
+workflow_states
+workflow_transitions
+workspace_access
+
+tasks
+comments
+mentions
 ```
 
-CI runs both suites against real Postgres and Redis, and checks that the
-migrations still match the models.
+`org_members` connects users to organisations and stores their role. Other records reference the membership rather than directly referencing the user.
 
-The parts worth pointing at:
+The database also enforces important rules such as:
 
-- `domains/tasks/test_concurrency.py` runs two real threads through one
-  transaction each. Two people finishing two subtasks at the same instant used
-  to leave the parent's counter one too high, which then failed its own check
-  constraint forever after, with no way back through the app. The test is that
-  bug.
-- `api/test_tasks.py` asserts a guest gets 403 on every write and 200 on every
-  read.
-- `lib/submit-on-change.test.tsx` covers the hook behind a save as you go
-  field. Both bugs it describes were real: one sent the previous value, the
-  other answered somebody else's live update by writing it back out.
+* A completed task cannot contain unfinished work.
+* Completion status and completion time must agree.
+* Due dates cannot be before start dates.
+* A user can only have one membership per organisation.
+* Task keys and tree positions are unique within a workspace.
+* A task cannot be its own parent.
+* Nesting is limited to five levels.
 
-## Layout
+IDs use UUIDv7 so newly created records remain naturally ordered by time.
 
-```
+---
+
+## How the code is laid out
+
+```text
 server/
-  core/        settings, urls, the ASGI entry point
-  shared/      base model, id generation, errors, throttling
-  domains/     one package per area of the model
-    identity/  users, organisations, membership, invites
-      models      tables and their invariants
-      operations  everything that writes, each one transactional
-      queries     everything that reads
-      emails      what gets sent, queued for after the commit
-    workspaces/  workspaces, workflow states, legal moves between them
-    tasks/       the tree, its rollups and its completion rule
-    comments/    comments and who they mention
-  api/         Ninja routers and schemas
-  realtime/    Channels consumers
+  core/       settings, urls, ASGI entry point
+  shared/     base model, IDs, errors, rate limiting
+  domains/    business logic
+    identity/     users, organisations, invites, password reset
+    workspaces/   workspaces, columns, transitions, access
+    tasks/        task tree, counters, completion rules
+    comments/     comments and mentions
+  api/        HTTP routes
+  realtime/   WebSocket handling
+
 web/
-  app/         routes, and the server actions next to them
+  app/        pages and server actions
   components/
-    ui/        shadcn primitives
-  lib/         session, server side fetching, shared types
+  lib/        sessions, API fetching, realtime, shared types
 ```
 
-Views never touch the ORM. A route validates its input, calls one function in
-`operations` or `queries`, and serialises what comes back. Permission checks sit
-in `operations` rather than at the route, so a new caller cannot reach a write
-without handing over somebody to check.
+Each domain follows the same structure:
 
-## How the pieces connect
+* **models** — database models and constraints
+* **operations** — write operations and transactions
+* **queries** — read operations
+* **emails** — email generation and delivery
 
-HTTP goes through a Next rewrite, so the browser only ever talks to one origin
-and the session cookie travels without any CORS setup. The WebSocket connects
-straight to Django, because a rewrite cannot proxy an upgrade; cookies ignore
-the port, so the same session cookie is sent on the handshake. Behind one domain
-in production, `NEXT_PUBLIC_WS_URL` goes empty and the browser uses `/ws` on its
-own origin.
+API routes do not access the database directly. They validate input, call the relevant domain operation, and return the result.
 
-Because every API request leaves from the Next server, Django sees one address
-for everybody. Anything counted per caller has to read a forwarded address
-instead, and only believe it from a proxy named in `TRUSTED_PROXIES`.
+---
 
-The socket only ever says *something changed*, never what it changed to.
-Everybody watching then re-reads through the same code that drew the page, so
-there is one description of a task rather than two that can drift apart.
+## What the tests cover
 
-Email goes out over plain SMTP everywhere: mailpit locally, a provider such as
-Resend in production, whose SMTP endpoint takes the API key as the password.
-Nothing in the code branches on which one it is. Sends are queued with
-`transaction.on_commit`, so nothing is announced for a row that later rolls back.
+Current test coverage:
 
-## Decisions worth knowing
+* **394 backend tests**
+* **32 frontend tests**
 
-| | |
-|---|---|
-| Ninja rather than DRF | Pydantic schemas, and the OpenAPI document comes from the same types the handlers use |
-| Session cookies rather than JWT | the socket handshake reuses the session, so there is one auth path instead of two |
-| UUIDv7 primary keys | time ordered, so rows written together sit together in the index |
-| Tasks point at `OrgMember`, not `User` | removing somebody from an organisation leaves their history intact |
-| Legal moves between states are rows | which moves a workspace allows is data a team edits. Backlog to Done is missing on purpose |
-| Mentions are resolved from the comment text | an id list sent alongside would drift from the words after an edit, and then the two disagree about who was named |
-| An archived workspace keeps its key | `ENG-142` has to mean one task forever |
+Run them with:
+
+```text
+just test
+just test-web
+just lint
+```
+
+Tests run against real PostgreSQL and Redis in CI.
+
+Important scenarios include:
+
+* Concurrent completion of sibling tasks.
+* Guest access to read and write endpoints.
+* Save-as-you-go task updates.
+* Realtime update handling.
+* Pagination of nested task branches.
+* Server-side search across all tasks, not just the current page.
+
+There is also a CI check to ensure model changes include migrations.
+
+---
+
+## Putting it live
+
+The application runs as a single service on Render.
+
+The service contains:
+
+```text
+Render
+  │
+Caddy
+  ├── /ws/*  → Django
+  ├── /api/* → Django
+  └── /*     → Next.js
+```
+
+Django and Next.js run internally on the same container, while Caddy is the only publicly exposed process.
+
+Keeping them together allows the browser to use the same session cookie for both normal requests and WebSocket connections.
+
+Deployment happens automatically when changes are pushed to `main`.
+
+`/api/health` is used as the health check.
+
+---

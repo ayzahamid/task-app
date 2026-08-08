@@ -11,7 +11,7 @@ from domains.tasks.models import Task
 from domains.workspaces import operations as workspaces
 from domains.workspaces.queries import states_of
 
-PASSWORD = "acme-demo-2026"
+PASSWORD = "password_123"
 ORG_NAME = "Acme"
 
 # The owner first, then everybody who gets invited in behind them.
@@ -26,33 +26,424 @@ PEOPLE = [
 WORKSPACES = [
     ("Engineering", "ENG", "Everything we build and ship"),
     ("Marketing", "MKT", "The site, the emails and the launch"),
+    ("Support", "SUP", "What comes in from customers"),
 ]
 
-# (title, nesting depth, state, who has it, days until it is due). Depth is
-# relative to the line above, so this reads the way the tree looks.
+# (title, nesting depth, state, who has it, days until it is due, description).
+# Depth is relative to the line above, so this reads the way the tree looks.
+# Descriptions are markdown, and plenty of tasks have none, the way they do in
+# a real board.
 ENGINEERING = [
-    ("Move billing onto the new provider", 0, "In progress", "kate", 21),
-    ("Work out what the old provider actually stores", 1, "Done", "sam", 3),
-    ("Write the migration script", 1, "In progress", "sam", 10),
-    ("Handle part paid invoices", 2, "Done", "sam", 6),
-    ("Handle refunds issued before the switch", 2, "In progress", "sam", 8),
-    ("Run it against a copy of production", 1, "Backlog", "anna", 14),
-    ("Switch the live keys over", 1, "Blocked", "kate", 20),
-    ("Search is slow once a workspace passes 10k tasks", 0, "In progress", "anna", 7),
-    ("Add the trigram index", 1, "Done", "anna", 2),
-    ("Stop loading every subtask on the list view", 1, "In progress", "anna", 5),
-    ("Sign in fails on Safari 16", 0, "Backlog", "sam", 4),
-    ("Upgrade Django to 5.2", 0, "Done", "kate", None),
-    ("Drop the old export endpoint", 0, "Cancelled", None, None),
+    (
+        "Move billing onto the new provider",
+        0,
+        "In progress",
+        "kate",
+        21,
+        """The current contract ends in December and they will not renew monthly.
+
+**Cannot slip.** Anything unfinished by the 15th gets cut rather than rushed.
+
+- [x] Contract signed
+- [ ] Data moved
+- [ ] Live keys swapped
+""",
+    ),
+    (
+        "Work out what the old provider actually stores",
+        1,
+        "Done",
+        "sam",
+        3,
+        """Their export is not the same shape as their API, which we found out the
+hard way.
+
+Three things are only in the export: `trial_end`, the original coupon, and
+anything to do with tax IDs.
+""",
+    ),
+    (
+        "Write the migration script",
+        1,
+        "In progress",
+        "sam",
+        10,
+        """Idempotent, so a half finished run can just be run again.
+
+Keeps a `legacy_id` on everything it writes, which is what makes it safe to
+run twice and what we would reconcile against afterwards.
+""",
+    ),
+    (
+        "Handle part paid invoices",
+        2,
+        "Done",
+        "sam",
+        6,
+        "Fourteen of them. Moved as two records: what was paid, and what is left.",
+    ),
+    (
+        "Handle refunds issued before the switch",
+        2,
+        "In progress",
+        "sam",
+        8,
+        """A refund on the old provider against a charge that now lives on the new
+one has nothing to attach itself to.
+
+Leaving them where they are and reconciling by hand at the end of the quarter.
+There are eleven.
+""",
+    ),
+    (
+        "Decide what happens to dunning emails mid migration",
+        2,
+        "Backlog",
+        "kate",
+        9,
+        "Two systems both think they should chase. Turn theirs off the night before.",
+    ),
+    (
+        "Run it against a copy of production",
+        1,
+        "Backlog",
+        "anna",
+        14,
+        "Restore last night's snapshot, run it end to end, and diff the totals.",
+    ),
+    (
+        "Switch the live keys over",
+        1,
+        "Blocked",
+        "kate",
+        20,
+        """> Blocked until the copy of production run comes back clean.
+
+Twenty minutes of downtime, out of hours, and the old keys stay valid for a
+week in case we have to go back.
+""",
+    ),
+    (
+        "Write the rollback steps down before the window",
+        2,
+        "Backlog",
+        "kate",
+        19,
+        "Nobody should be working this out at two in the morning.",
+    ),
+    (
+        "Search is slow once a workspace passes 10k tasks",
+        0,
+        "In progress",
+        "anna",
+        7,
+        """Two seconds on the biggest account, and it is all in one query.
+
+| Tasks | Time |
+|---|---|
+| 1k | 40ms |
+| 10k | 900ms |
+| 40k | 2.2s |
+""",
+    ),
+    (
+        "Add the trigram index",
+        1,
+        "Done",
+        "anna",
+        2,
+        "`pg_trgm` on title and description. Took the 40k case to about 60ms.",
+    ),
+    (
+        "Stop loading every subtask on the list view",
+        1,
+        "In progress",
+        "anna",
+        5,
+        "The counts are already on the parent row. Nothing needs the children.",
+    ),
+    (
+        "Page the task list",
+        1,
+        "Backlog",
+        "sam",
+        6,
+        "By branch, so a subtask never lands on a different page from its parent.",
+    ),
+    (
+        "Sign in fails on Safari 16",
+        0,
+        "Backlog",
+        "sam",
+        4,
+        """Two reports, both on an iPad.
+
+The session cookie is set and then not sent back on the next request. Suspect
+`SameSite` and the redirect, but I have not reproduced it yet.
+""",
+    ),
+    ("Borrow an old iPad from support", 1, "Backlog", "sam", 2, ""),
+    (
+        "Upgrade Django to 5.2",
+        0,
+        "Done",
+        "kate",
+        None,
+        "Went cleanly. One deprecation in the workflow tests, fixed in passing.",
+    ),
+    (
+        "Turn on the staging deploy from main",
+        0,
+        "In progress",
+        "anna",
+        6,
+        "Same image as production, pointed at a scratch database.",
+    ),
+    (
+        "Cache the workspace member list",
+        0,
+        "Backlog",
+        "anna",
+        25,
+        "Read on every task row render. It changes about once a month.",
+    ),
+    ("Alert when the queue backs up", 0, "Backlog", "kate", 30, ""),
+    (
+        "Drop the old export endpoint",
+        0,
+        "Cancelled",
+        None,
+        None,
+        "Two accounts still call it nightly. Leaving it until they have moved.",
+    ),
+    (
+        "Rotate the signing key",
+        0,
+        "Done",
+        "kate",
+        None,
+        "Done during the maintenance window. Old key valid for another fortnight.",
+    ),
+    (
+        "Write up how releases work",
+        0,
+        "Backlog",
+        "sam",
+        40,
+        "Currently in Kate's head, which is fine until she is on holiday.",
+    ),
 ]
 
 MARKETING = [
-    ("Launch the new pricing page", 0, "In progress", "joe", 12),
-    ("Write the copy", 1, "Done", "joe", 4),
-    ("Get the comparison table signed off", 1, "Blocked", "kate", 9),
-    ("Build it", 1, "Backlog", "anna", 11),
-    ("Quarterly newsletter", 0, "Backlog", "joe", 30),
-    ("Rewrite the onboarding emails", 0, "In progress", "joe", 18),
+    (
+        "Launch the new pricing page",
+        0,
+        "In progress",
+        "joe",
+        12,
+        """Three tiers instead of five. The middle one is the one we want people on,
+so it needs to be the obvious choice rather than the one in the middle.
+""",
+    ),
+    (
+        "Write the copy",
+        1,
+        "Done",
+        "joe",
+        4,
+        "Second draft is in the doc. Shorter, and it stopped saying *seamless*.",
+    ),
+    (
+        "Get the comparison table signed off",
+        1,
+        "Blocked",
+        "kate",
+        9,
+        """> Waiting on legal.
+
+Naming competitors in a feature table needs sign off, and everything we claim
+about them has to be true on the day we publish it.
+""",
+    ),
+    (
+        "Build it",
+        1,
+        "Backlog",
+        "anna",
+        11,
+        "Static page. The only moving part is the monthly and yearly toggle.",
+    ),
+    ("Redirect the old pricing URLs", 2, "Backlog", "anna", 11, ""),
+    (
+        "Take new screenshots",
+        1,
+        "In progress",
+        "joe",
+        8,
+        "The current ones still show the old sidebar.",
+    ),
+    (
+        "Quarterly newsletter",
+        0,
+        "Backlog",
+        "joe",
+        30,
+        "Billing migration, faster search, and the pricing change if it has landed.",
+    ),
+    ("Pull the numbers for last quarter", 1, "Backlog", "joe", 26, ""),
+    (
+        "Rewrite the onboarding emails",
+        0,
+        "In progress",
+        "joe",
+        18,
+        """Five emails over two weeks, currently all sent on day one.
+
+1. What to do first
+2. Invite the team
+3. The bit people miss
+4. A real example
+5. Anything we can help with
+""",
+    ),
+    ("Draft the five subjects", 1, "Done", "joe", 6, ""),
+    (
+        "Set the sending schedule up",
+        1,
+        "Backlog",
+        "anna",
+        16,
+        "Two weeks, skipping weekends, and it stops the moment somebody replies.",
+    ),
+    (
+        "Refresh the case study with Northbrook",
+        0,
+        "Backlog",
+        "joe",
+        45,
+        "They have doubled their team since we wrote it. Ask before republishing.",
+    ),
+    (
+        "Sort out the broken links in the docs",
+        0,
+        "Done",
+        "anna",
+        None,
+        "Eleven of them, all pointing at pages we renamed in the spring.",
+    ),
+    (
+        "Book the conference stand",
+        0,
+        "Cancelled",
+        None,
+        None,
+        "Nine thousand for two days. Not this year.",
+    ),
+]
+
+SUPPORT = [
+    (
+        "Invoices are being sent twice to a few accounts",
+        0,
+        "In progress",
+        "sam",
+        3,
+        """Six accounts so far, all on annual billing.
+
+Confirmed it is the retry, not the customers. Nobody has been charged twice,
+but two people have already asked whether they have.
+""",
+    ),
+    (
+        "Reply to everybody who reported it",
+        1,
+        "Done",
+        "kate",
+        1,
+        "Same message to all six, saying what happened and that no money moved.",
+    ),
+    ("Stop the retry sending a second copy", 1, "In progress", "sam", 3, ""),
+    (
+        "Check whether anybody was actually charged twice",
+        1,
+        "Done",
+        "sam",
+        2,
+        "Nobody was. The charge is idempotent, only the email was not.",
+    ),
+    (
+        "Export is timing out for Northbrook",
+        0,
+        "Blocked",
+        "anna",
+        5,
+        "> Waiting on them to confirm how far back they need it to go.",
+    ),
+    (
+        "Write the refund policy down somewhere",
+        0,
+        "Backlog",
+        "kate",
+        20,
+        "Answered three different ways this month, all of them reasonable.",
+    ),
+    (
+        "Customer wants their data deleted",
+        0,
+        "In progress",
+        "kate",
+        4,
+        "Thirty days by law. Confirm in writing once it is done.",
+    ),
+    (
+        "Work out what deletion actually means for shared tasks",
+        1,
+        "Backlog",
+        "sam",
+        4,
+        "Their comments sit on work their team still owns. Anonymise, not remove.",
+    ),
+    (
+        "Two people cannot find the invite email",
+        0,
+        "In progress",
+        "joe",
+        None,
+        "Both in spam. Worth checking our sending record.",
+    ),
+    ("Set up SPF and DKIM properly", 1, "Backlog", "anna", 15, ""),
+    (
+        "Weekly summary of what came in",
+        0,
+        "Backlog",
+        "joe",
+        7,
+        "Ten minutes on a Friday. Mostly to spot the same thing appearing twice.",
+    ),
+    (
+        "Someone asked for a dark theme",
+        0,
+        "Backlog",
+        None,
+        None,
+        "Fourth request this quarter. Logging it rather than promising it.",
+    ),
+    (
+        "Answer the security questionnaire from Halden",
+        0,
+        "In progress",
+        "kate",
+        6,
+        "Forty questions. Most of it is the same as the last one.",
+    ),
+    (
+        "Tidy up the saved replies",
+        0,
+        "Cancelled",
+        None,
+        None,
+        "Half of them are out of date. Starting again is less work than editing.",
+    ),
 ]
 
 
@@ -102,6 +493,7 @@ class Command(BaseCommand):
 
         self.load_tasks(owner, built["ENG"], ENGINEERING, people)
         self.load_tasks(owner, built["MKT"], MARKETING, people)
+        self.load_tasks(owner, built["SUP"], SUPPORT, people)
 
         self.report(owner.org)
 
@@ -119,11 +511,12 @@ class Command(BaseCommand):
         latest = {}
         pending = []
 
-        for title, depth, state_name, who, due_in in rows:
+        for title, depth, state_name, who, due_in, description in rows:
             task = tasks.create(
                 actor=owner,
                 workspace=workspace,
                 title=title,
+                description=description.strip(),
                 parent=latest.get(depth - 1) if depth else None,
                 assignee=people.get(who),
                 # Fixtures, not news. Nobody wants nineteen emails from a reset.

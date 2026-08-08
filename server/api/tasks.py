@@ -4,14 +4,21 @@ from uuid import UUID
 from ninja import Router, Schema, Status
 
 from api.access import current_member, current_workspace
-from api.schemas import MemberOut
+from api.schemas import MemberOut, PageInfo
 from domains.identity.queries import member_by_id
 from domains.tasks import operations as tasks
 from domains.tasks.models import Task
-from domains.tasks.queries import task_by_key, tasks_across, tasks_in
+from domains.tasks.queries import (
+    branches_under,
+    children_of,
+    search,
+    task_by_key,
+    tasks_across,
+)
 from domains.workspaces.models import Workspace
 from domains.workspaces.queries import workspaces_for
 from realtime.events import TASKS, publish
+from shared import paging
 from shared.errors import Invalid, NotFound
 
 router = Router()
@@ -31,6 +38,7 @@ class TaskOut(Schema):
     description: str
 
     parent_id: UUID | None
+    parent_key: str | None
     depth: int
     path: str
 
@@ -47,6 +55,10 @@ class TaskOut(Schema):
     open_descendant_count: int
     total_descendant_count: int
     version: int
+
+    @staticmethod
+    def resolve_parent_key(task) -> str | None:
+        return task.parent.key if task.parent_id else None
 
 
 class TaskIn(Schema):
@@ -101,6 +113,12 @@ def find_assignee(member, assignee_id: UUID | None):
     return assignee
 
 
+class TaskPage(Schema):
+    items: list[TaskOut]
+    page: PageInfo
+    total_tasks: int
+
+
 class MyTaskOut(TaskOut):
     """A task seen from outside its workspace, so it has to say which one."""
 
@@ -129,16 +147,77 @@ def list_my_tasks(request, slug: str, mine: bool = True, open_only: bool = True)
     return list(found)
 
 
-@router.get("/{slug}/workspaces/{key}/tasks", response=list[TaskOut])
-def list_tasks(request, slug: str, key: str):
-    """Everything in the workspace, ordered by path so the tree reads top down.
+@router.get("/{slug}/workspaces/{key}/tasks", response=TaskPage)
+def list_tasks(
+    request,
+    slug: str,
+    key: str,
+    q: str = "",
+    state_id: UUID | None = None,
+    assignee_id: UUID | None = None,
+    priority: int | None = None,
+    open_only: bool = False,
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    """A page of the workspace, ordered by path so the tree reads top down.
 
-    TODO: unbounded. Fine for the sizes here, wrong past a few thousand. Needs a
-    keyset page on (path, id), and the tree view needs a plan for what a page
-    boundary means halfway down a branch.
+    Unfiltered, a page is a set of top level tasks with everything inside them,
+    so a branch is never split across two pages and the indentation always
+    describes something the reader can see. The counts describe top level
+    tasks, because that is what a page of them holds.
+
+    Filtered, that guarantee cannot hold: a match deep in a branch has nothing
+    to sit under unless its parent matched too. So a filtered page is a flat
+    list of matches, which is what the list already falls back to showing.
     """
     workspace, _ = current_workspace(request, slug, key)
-    return list(tasks_in(workspace))
+    at = paging.window(limit, offset)
+
+    found = search(
+        workspace,
+        text=q.strip(),
+        state_id=state_id,
+        assignee_id=assignee_id,
+        priority=priority,
+        open_only=open_only,
+    )
+    filtering = bool(q.strip() or state_id or assignee_id or priority is not None or open_only)
+
+    if filtering:
+        matches = paging.page(found, at)
+        return {
+            "items": matches.items,
+            "page": as_page(matches),
+            "total_tasks": matches.total,
+        }
+
+    roots = paging.page(found.roots(), at)
+    return {
+        "items": list(branches_under(workspace, roots.items)),
+        "page": as_page(roots),
+        "total_tasks": found.count(),
+    }
+
+
+def as_page(result) -> dict:
+    return {
+        "total": result.total,
+        "limit": result.limit,
+        "offset": result.offset,
+        "has_more": result.has_more,
+    }
+
+
+@router.get("/{slug}/workspaces/{key}/tasks/{task_key}/children", response=list[TaskOut])
+def list_children(request, slug: str, key: str, task_key: str):
+    """What sits directly inside a task.
+
+    Read from the server rather than picked out of whatever list the page
+    happens to be holding, which is one page of it and may be filtered besides.
+    """
+    workspace, _ = current_workspace(request, slug, key)
+    return list(children_of(find_task(workspace, task_key)))
 
 
 @router.post("/{slug}/workspaces/{key}/tasks", response={201: TaskOut})

@@ -41,3 +41,23 @@ class MemberOut(Schema):
 class SessionOut(Schema):
     user: UserOut
     memberships: list[MembershipOut]
+
+
+class JoinedOut(SessionOut):
+    """The session, and which organisation was just joined.
+
+    Without naming it the caller has to guess from the membership list, and
+    somebody who already belonged somewhere would be dropped into whichever one
+    came back first.
+    """
+
+    joined_slug: str
+
+
+class PageInfo(Schema):
+    """How much there was, and whether this was all of it."""
+
+    total: int
+    limit: int
+    offset: int
+    has_more: bool

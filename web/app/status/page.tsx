@@ -27,7 +27,7 @@ export default async function StatusPage() {
   const health = await read<HealthResponse>('/health');
 
   return (
-    <main className="min-h-dvh px-6 py-20">
+    <main className="h-full overflow-y-auto px-6 py-20">
       <div className="mx-auto max-w-lg">
         <header className="mb-8 flex items-baseline justify-between">
           <h1 className="font-medium">Status</h1>

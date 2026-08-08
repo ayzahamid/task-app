@@ -1,6 +1,6 @@
 'use client';
 
-import { Search, X } from 'lucide-react';
+import { LoaderCircle, Search, X } from 'lucide-react';
 
 import { AssigneePicker, PRIORITIES, UNASSIGNED } from '@/components/tasks/pickers';
 import { Button } from '@/components/ui/button';
@@ -12,49 +12,36 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { isFiltering, NO_FILTER, type Filters } from '@/lib/task-filters';
 import type { Member, WorkflowState } from '@/lib/types';
 
-export type Filters = {
-  text: string;
-  assignee: string;
-  priority: string;
-  state: string;
-  grouping: 'state' | 'tree';
-  hideDone: boolean;
-};
-
-export const NO_FILTER = 'any';
-
-export const EMPTY_FILTERS: Filters = {
-  text: '',
-  assignee: NO_FILTER,
-  priority: NO_FILTER,
-  state: NO_FILTER,
-  grouping: 'state',
-  hideDone: false,
-};
-
-export function isFiltering(filters: Filters): boolean {
-  return (
-    filters.text !== '' ||
-    filters.assignee !== NO_FILTER ||
-    filters.priority !== NO_FILTER ||
-    filters.state !== NO_FILTER ||
-    filters.hideDone
-  );
-}
+export type Grouping = 'state' | 'tree';
 
 type Props = {
   filters: Filters;
-  onChange: (filters: Filters) => void;
+  onChange: (patch: Partial<Filters>) => void;
+  onClear: () => void;
+  grouping: Grouping;
+  onGrouping: (grouping: Grouping) => void;
   states: WorkflowState[];
   members: Member[];
   showing: number;
   total: number;
+  loading: boolean;
 };
 
-export function TaskToolbar({ filters, onChange, states, members, showing, total }: Props) {
-  const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
+export function TaskToolbar({
+  filters,
+  onChange: set,
+  onClear,
+  grouping,
+  onGrouping,
+  states,
+  members,
+  showing,
+  total,
+  loading,
+}: Props) {
   const filtering = isFiltering(filters);
 
   return (
@@ -64,8 +51,8 @@ export function TaskToolbar({ filters, onChange, states, members, showing, total
         <Input
           value={filters.text}
           onChange={(event) => set({ text: event.target.value })}
-          placeholder="Search titles"
-          aria-label="Search titles"
+          placeholder="Search tasks"
+          aria-label="Search tasks"
           className="h-7 w-56 pl-7"
         />
       </span>
@@ -122,23 +109,27 @@ export function TaskToolbar({ filters, onChange, states, members, showing, total
       </Select>
 
       <Button
-        variant={filters.hideDone ? 'secondary' : 'ghost'}
+        variant={filters.openOnly ? 'secondary' : 'ghost'}
         size="sm"
-        onClick={() => set({ hideDone: !filters.hideDone })}
+        onClick={() => set({ openOnly: !filters.openOnly })}
       >
         Hide finished
       </Button>
 
+      {loading ? (
+        <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
+      ) : null}
+
       {filtering ? (
         <>
           <span className="tabular text-muted-foreground">
-            {showing} of {total}
+            {showing === total ? `${total} found` : `${showing} of ${total}`}
           </span>
           <Button
             variant="ghost"
             size="icon-xs"
             aria-label="Clear filters"
-            onClick={() => onChange({ ...EMPTY_FILTERS, grouping: filters.grouping })}
+            onClick={onClear}
           >
             <X />
           </Button>
@@ -152,10 +143,8 @@ export function TaskToolbar({ filters, onChange, states, members, showing, total
             { value: 'state', label: 'State' },
             { value: 'tree', label: 'Tree' },
           ]}
-          value={filters.grouping}
-          onValueChange={(value) =>
-            set({ grouping: (value ?? 'state') as Filters['grouping'] })
-          }
+          value={grouping}
+          onValueChange={(value) => onGrouping((value ?? 'state') as Grouping)}
         >
           <SelectTrigger size="sm" className="h-7 w-24">
             <SelectValue />

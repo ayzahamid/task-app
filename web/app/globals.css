@@ -137,6 +137,15 @@
     @apply border-border outline-ring/50;
   }
 
+  html,
+  body {
+    height: 100%;
+    /* The page never scrolls as a whole. Every screen fills the viewport and
+       decides for itself which part of it moves, so a long list can never
+       carry the sidebar and the header off the top of the window with it. */
+    overflow: hidden;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
     @apply font-sans;
@@ -165,5 +174,110 @@
     background: var(--input);
     border: 3px solid var(--background);
     border-radius: 6px;
+  }
+}
+
+/* Rendered task descriptions and comments.
+   Deliberately small: this sits in a 440px drawer, so headings step down
+   gently and nothing is allowed to push the column wider than it is. */
+@layer components {
+  .prose-task {
+    @apply text-foreground;
+  }
+
+  .prose-task > :first-child {
+    margin-top: 0;
+  }
+
+  .prose-task > :last-child {
+    margin-bottom: 0;
+  }
+
+  .prose-task p,
+  .prose-task ul,
+  .prose-task ol,
+  .prose-task blockquote,
+  .prose-task pre,
+  .prose-task table {
+    @apply my-2;
+  }
+
+  .prose-task h1,
+  .prose-task h2,
+  .prose-task h3,
+  .prose-task h4 {
+    @apply mt-4 mb-1.5 font-medium;
+  }
+
+  .prose-task h1 {
+    font-size: 1.15em;
+  }
+
+  .prose-task h2 {
+    font-size: 1.08em;
+  }
+
+  .prose-task h3,
+  .prose-task h4 {
+    font-size: 1em;
+  }
+
+  .prose-task ul {
+    @apply list-disc pl-5;
+  }
+
+  .prose-task ol {
+    @apply list-decimal pl-5;
+  }
+
+  .prose-task li {
+    @apply my-0.5;
+  }
+
+  .prose-task li > input[type='checkbox'] {
+    @apply mr-1.5 align-middle;
+  }
+
+  .prose-task a {
+    @apply text-primary underline underline-offset-2;
+  }
+
+  .prose-task strong {
+    @apply font-medium text-foreground;
+  }
+
+  .prose-task blockquote {
+    @apply border-l-2 pl-3 text-muted-foreground;
+  }
+
+  .prose-task code {
+    @apply rounded bg-secondary px-1 py-0.5;
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+
+  .prose-task pre {
+    @apply overflow-x-auto rounded-md bg-secondary p-2.5;
+  }
+
+  .prose-task pre code {
+    @apply bg-transparent p-0;
+  }
+
+  .prose-task table {
+    @apply block w-full overflow-x-auto border-collapse;
+  }
+
+  .prose-task th,
+  .prose-task td {
+    @apply border px-2 py-1 text-left;
+  }
+
+  .prose-task hr {
+    @apply my-3 border-t;
+  }
+
+  .prose-task img {
+    @apply max-w-full rounded-md;
   }
 }

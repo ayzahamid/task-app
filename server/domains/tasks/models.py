@@ -55,7 +55,7 @@ class TaskQuerySet(models.QuerySet["Task"]):
         row in the list.
         """
         return self.select_related(
-            "state", "assignee__user", "created_by__user"
+            "state", "parent", "assignee__user", "created_by__user"
         ).prefetch_related("assignee__workspace_grants__workspace")
 
 

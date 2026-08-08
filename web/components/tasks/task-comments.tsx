@@ -189,6 +189,8 @@ type Props = {
   workspace: string;
   taskKey: string;
   comments: Comment[];
+  /** Older ones the server has but did not send. */
+  older: number;
   people: WorkspacePerson[];
   viewer: User;
   viewerId: string;
@@ -201,6 +203,7 @@ export function TaskComments({
   workspace,
   taskKey,
   comments,
+  older,
   people,
   viewer,
   viewerId,
@@ -224,6 +227,13 @@ export function TaskComments({
 
   return (
     <div>
+      {older > 0 ? (
+        <p className="border-b pb-2 text-muted-foreground">
+          {older === 1 ? '1 earlier comment' : `${older} earlier comments`}. The newest are
+          shown.
+        </p>
+      ) : null}
+
       {comments.length === 0 ? (
         <p className="py-2 text-muted-foreground">
           No comments yet. Type @ to bring somebody in.

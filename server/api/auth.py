@@ -5,7 +5,7 @@ from django.contrib.auth import login, logout
 from django.middleware.csrf import get_token
 from ninja import Router, Schema, Status
 
-from api.schemas import SessionOut
+from api.schemas import JoinedOut, SessionOut
 from api.security import public
 from domains.identity import operations as identity
 from domains.identity.queries import memberships_for
@@ -158,7 +158,7 @@ def reset_password(request, payload: ResetIn):
     return session_for(user)
 
 
-@router.post("/join", response={201: SessionOut})
+@router.post("/join", response={201: JoinedOut})
 def join(request, payload: JoinIn):
-    identity.redeem_invite(user=request.user, raw_code=payload.code)
-    return Status(201, session_for(request.user))
+    member = identity.redeem_invite(user=request.user, raw_code=payload.code)
+    return Status(201, {**session_for(request.user), "joined_slug": member.org.slug})

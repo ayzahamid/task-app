@@ -386,8 +386,8 @@ def rename_organization(*, actor: OrgMember, name: str) -> Organization:
     the address of every workspace under it, so a rename is a display change
     rather than a move.
     """
-    if not actor.at_least(OrgRole.ADMIN):
-        raise NotAllowed("Only an admin can rename the organisation.")
+    if actor.role != OrgRole.OWNER:
+        raise NotAllowed("Only the owner can rename the organisation.")
 
     name = name.strip()
     if not name:
